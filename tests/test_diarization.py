@@ -176,7 +176,7 @@ class TestDiarizeSaysWhy(unittest.TestCase):
     def test_a_failure_in_the_engine_is_kept_as_the_reason(self):
         import numpy as np
         with mock.patch.object(diarization, "is_available", return_value=True), \
-                mock.patch.dict("os.environ", {"GUSAN_DIARIZE_IN_PROCESS": "1"}), \
+                mock.patch.dict("os.environ", {"GUSAN_DIARIZE_IN_PROCESS": "1", "GUSAN_DIARIZE_ENGINE": "sherpa"}), \
                 mock.patch.object(diarization, "_build_diarizer",
                                            side_effect=RuntimeError("model file is damaged")), \
                 mock.patch.object(diarization, "_diarizer", None):
@@ -491,6 +491,341 @@ class TestVoicePrintSmoke(unittest.TestCase):
         self.assertTrue(all(np.isfinite(v).all() for v in a))
         self.assertEqual(a[0], a[2])                                  # identical sound, identical voice print
         self.assertNotEqual(a[0], a[1])
+
+
+# ── the fast engine (2.1.12): segmentation -> one voice print per piece -> spectral clustering ────────────
+
+class TestEngineChoice(unittest.TestCase):
+    def test_fast_is_the_default_and_one_variable_brings_sherpa_back(self):
+        self.assertEqual(diarization.engine({}), "fast")
+        self.assertEqual(diarization.engine({"GUSAN_DIARIZE_ENGINE": ""}), "fast")
+        self.assertEqual(diarization.engine({"GUSAN_DIARIZE_ENGINE": "anything"}), "fast")
+        self.assertEqual(diarization.engine({"GUSAN_DIARIZE_ENGINE": "sherpa"}), "sherpa")
+        self.assertEqual(diarization.engine({"GUSAN_DIARIZE_ENGINE": " SHERPA "}), "sherpa")
+
+
+@unittest.skipUnless(_real_numpy(), "real numpy not importable (stubbed)")
+class TestFastEngineSteps(unittest.TestCase):
+    def setUp(self):
+        import numpy as np
+        self.np = np
+
+    def test_windows_every_five_seconds_and_each_moment_read_once(self):
+        self.assertEqual(diarization.window_starts(0), [])
+        self.assertEqual(diarization.window_starts(16000 * 5), [0])              # shorter than a window: one, padded
+        self.assertEqual(diarization.window_starts(16000 * 20), [0, 80000, 160000])
+        starts = [0.0, 5.0, 10.0]
+        spans = [diarization.window_span(i, starts, 20.0) for i in range(3)]
+        self.assertEqual(spans, [(0.0, 7.5), (7.5, 12.5), (12.5, 20.0)])     # first from its start, last to the end
+
+    def test_a_run_is_where_exactly_one_local_voice_talks(self):
+        times = [(f * 270 + 495) / 16000.0 for f in range(589)]
+        classes = [1 if t < 2.0 else 4 if t < 3.0 else 2 if t < 6.0 else 0 for t in times]   # 4 = voices 0 and 1
+        runs = diarization.runs_in_window(classes, 0.0, 0.0, 10.0, 7)
+        self.assertEqual([(w, v) for _s, _e, w, v in runs], [(7, 0), (7, 1)])
+        (s0, e0, _w, _v), (s1, e1, _w2, _v2) = runs
+        self.assertAlmostEqual(s0, 0.03, places=2)
+        self.assertAlmostEqual(e0, 2.0, delta=0.02)
+        self.assertAlmostEqual(s1, 3.0, delta=0.02)
+        self.assertAlmostEqual(e1, 6.0, delta=0.02)
+        # only [lo, hi) of the window counts, on the window's own clock
+        runs = diarization.runs_in_window(classes, 100.0, 102.5, 107.5, 0)
+        self.assertEqual(len(runs), 1)
+        self.assertAlmostEqual(runs[0][0], 103.0, delta=0.02)
+        self.assertAlmostEqual(runs[0][1], 106.0, delta=0.02)
+        # a voice that talks to the end of the span ends there; nonsense classes are silence
+        runs = diarization.runs_in_window([1] * 589, 0.0, 0.0, 5.0, 0)
+        self.assertEqual(len(runs), 1)
+        self.assertLessEqual(runs[0][1], 5.0)
+        self.assertEqual(diarization.runs_in_window([9, -1, None] * 10, 0.0, 0.0, 10.0, 0), [])
+
+    def test_long_runs_are_cut_into_equal_pieces_of_at_most_three_seconds(self):
+        pieces = diarization.split_pieces([(0.0, 7.0, 2, 1), (8.0, 9.0, 2, 0), (9.0, 9.0, 2, 0)])
+        self.assertEqual(len(pieces), 4)
+        self.assertEqual([round(p[1] - p[0], 3) for p in pieces], [2.333, 2.333, 2.333, 1.0])
+        self.assertEqual(pieces[2][1], 7.0)
+        self.assertEqual({(p[2], p[3]) for p in pieces[:3]}, {(2, 1)})
+
+    def _voices(self, counts, dim=32, noise=0.35, seed=4):
+        """Unit voice prints around ``len(counts)`` random directions, ``counts[i]`` of voice i, shuffled in time."""
+        np = self.np
+        rng = np.random.default_rng(seed)
+        centres = rng.standard_normal((len(counts), dim))
+        truth = np.repeat(np.arange(len(counts)), counts)
+        rng.shuffle(truth)
+        X = centres[truth] + noise * rng.standard_normal((len(truth), dim)) * np.linalg.norm(centres[0]) / np.sqrt(dim)
+        X /= np.linalg.norm(X, axis=1, keepdims=True)
+        return X, truth
+
+    def _same_partition(self, labels, truth):
+        pairs = {}
+        for a, b in zip(labels, truth):
+            pairs.setdefault(int(b), set()).add(a)
+        return all(len(v) == 1 for v in pairs.values()) and len(set(labels)) == len(set(int(t) for t in truth))
+
+    def test_three_voices_of_unequal_length_are_three(self):
+        X, truth = self._voices([60, 35, 15])
+        ids = diarization.cluster_voices(X, [2.5] * len(X))
+        self.assertTrue(self._same_partition(ids, truth), (ids, truth.tolist()))
+        self.assertEqual(ids[0], 0)                                   # numbered in order of first appearance
+
+    def test_one_voice_stays_one(self):
+        X, _truth = self._voices([80])
+        self.assertEqual(set(diarization.cluster_voices(X, [2.5] * len(X))), {0})
+
+    def test_a_voice_with_a_few_seconds_of_speech_is_folded_into_the_nearest(self):
+        np = self.np
+        X, truth = self._voices([50, 40, 3])
+        secs = [2.5 if t < 2 else 1.0 for t in truth]                 # the third voice: 3 s in all (a cough, a door)
+        ids = diarization.cluster_voices(X, secs)
+        self.assertEqual(len(set(ids)), 2)
+        self.assertTrue(self._same_partition([i for i, t in zip(ids, truth) if t < 2], [t for t in truth if t < 2]))
+        self.assertEqual(diarization.min_voice_seconds(774), 15.0)
+        self.assertEqual(diarization.min_voice_seconds(100), 5.0)      # a short recording asks less ...
+        self.assertEqual(diarization.min_voice_seconds(10), 4.0)       # ... never under the floor
+        # nobody big enough: everyone is one voice
+        self.assertEqual(diarization.fold_small(X[:6], [0, 1, 2, 0, 1, 2], [0.5] * 6, 4.0), [0] * 6)
+        self.assertEqual(diarization.fold_small(X[:4], [1, 1, 0, 0], [5.0] * 4, 4.0), [0, 0, 1, 1])
+
+    def test_a_known_number_of_voices_is_kept(self):
+        X, _truth = self._voices([40, 30, 20])
+        self.assertEqual(len(set(diarization.cluster_voices(X, [2.5] * len(X), num_speakers=2))), 2)
+        X, truth = self._voices([4, 3, 3])                            # a handful of prints: average linkage
+        self.assertEqual(len(set(diarization.cluster_voices(X, [5.0] * len(X), num_speakers=2))), 2)
+        self.assertTrue(self._same_partition(diarization.cluster_voices(X, [5.0] * len(X)), truth))
+
+    def test_a_long_recording_is_clustered_on_a_sample_and_every_print_gets_a_voice(self):
+        X, truth = self._voices([70, 50, 30])
+        with mock.patch.object(diarization, "SPECTRAL_MAX_POINTS", 60):
+            ids = diarization.cluster_voices(X, [2.5] * len(X))
+        self.assertEqual(len(ids), len(X))
+        self.assertTrue(self._same_partition(ids, truth))
+
+    def test_never_more_than_the_most_voices(self):
+        X, truth = self._voices([20] * 5, noise=0.1)
+        ids = diarization.cluster_voices(X, [3.0] * len(X), max_k=3)
+        self.assertLessEqual(len(set(ids)), 3)
+        kept = diarization._keep_biggest(X, list(truth), [3.0 + (t == 4) for t in truth], 3)
+        self.assertEqual(len(set(kept)), 3)
+        self.assertIn(4, kept)                                        # the voice with the most speech stays
+        self.assertEqual(diarization.cluster_voices(X[:0], []), [])
+        self.assertEqual(diarization.cluster_voices(X[:1], [2.0]), [0])
+
+    def test_two_halves_of_one_voice_are_joined_and_different_people_are_not(self):
+        X, truth = self._voices([30, 30])
+        split = [int(t) * 2 + (i % 2) for i, t in enumerate(truth)]      # each voice cut in two at random
+        self.assertTrue(self._same_partition(diarization.merge_alike(X, split), truth))
+        self.assertEqual(len(set(diarization.merge_alike(X, list(truth)))), 2)
+        self.assertEqual(diarization.merge_alike(X[:3], [0, 0, 0]), [0, 0, 0])
+        self.assertEqual(diarization.MERGE_COS, 0.8)
+
+    def test_the_answer_is_the_same_every_time(self):
+        X, _truth = self._voices([30, 30, 10])
+        first = diarization.cluster_voices(X, [2.5] * len(X))
+        self.assertEqual(first, diarization.cluster_voices(X, [2.5] * len(X)))
+
+    def test_a_piece_without_a_voice_print_takes_its_neighbours_voice(self):
+        pieces = [(0.0, 2.0, 0, 0), (2.0, 2.5, 0, 0), (2.5, 4.0, 0, 1), (4.0, 4.3, 1, 0), (9.0, 9.4, 3, 2)]
+        out = diarization.label_short_pieces(pieces, [0, None, 1, None, None])
+        self.assertEqual(out[:3], [0, 0, 1])          # the same local voice of the same window first
+        self.assertEqual(out[3], 1)                   # else the nearest piece in time
+        self.assertEqual(out[4], 1)
+        self.assertEqual(diarization.label_short_pieces(pieces[:2], [None, None]), [None, None])
+
+    def test_a_short_flip_is_smoothed_and_pauses_are_shared(self):
+        turns = [(0.0, 5.0, 0), (5.0, 5.5, 1), (5.5, 10.0, 0), (11.0, 15.0, 1), (15.2, 18.0, 1), (30.0, 31.0, 0)]
+        self.assertEqual(diarization.smooth_turns(turns),
+                         [(0.0, 10.5, 0), (10.5, 18.0, 1), (30.0, 31.0, 0)])
+        # a long turn of another voice is a real change, and so is a short one that is not between two of one voice
+        kept = [(0.0, 5.0, 0), (5.0, 7.0, 1), (7.0, 10.0, 0), (10.0, 10.5, 2), (10.5, 14.0, 1)]
+        self.assertEqual([k for _s, _e, k in diarization.smooth_turns(kept)], [0, 1, 0, 2, 1])
+        self.assertEqual(diarization.smooth_turns([]), [])
+
+
+class _FakeSegInput:
+    name = "x"
+
+
+class _FakeSegSession:
+    """The segmentation model's answer read off the test sound: a frame whose sound is about +0.1 is local voice 0,
+    about -0.1 local voice 1, silence nobody (the same speaker can be a different local voice in another window;
+    the voice prints tell them apart)."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def get_inputs(self):
+        return [_FakeSegInput()]
+
+    def run(self, _outputs, feed):
+        import numpy as np
+        self.calls += 1
+        x = feed["x"][:, 0, :]
+        frames = 589
+        y = np.zeros((x.shape[0], frames, 7), np.float32)
+        for b in range(x.shape[0]):
+            for f in range(frames):
+                c = f * 270 + 495
+                m = float(x[b, max(0, c - 135):c + 135].mean())
+                y[b, f, 1 if m > 0.05 else 2 if m < -0.05 else 0] = 1.0
+        return [y]
+
+
+class _SignExtractor:
+    """A voice print that is the sign of the sound: [1, 0, 0] for +, [0, 1, 0] for -, a little of its length."""
+    dim = 3
+
+    def create_stream(self):
+        return FakeStream()
+
+    def compute(self, stream):
+        m = float(stream.x.mean())
+        return [1.0 if m > 0 else 0.0, 1.0 if m < 0 else 0.0, 0.01 * len(stream.x) / 16000.0]
+
+
+@unittest.skipUnless(_real_numpy(), "real numpy not importable (stubbed)")
+class TestFastEngine(unittest.TestCase):
+    def setUp(self):
+        import numpy as np
+        self.np = np
+        self.session = _FakeSegSession()
+        for patcher in (mock.patch.object(diarization, "is_available", return_value=True),
+                        mock.patch.dict("os.environ", {"GUSAN_DIARIZE_IN_PROCESS": "1", "GUSAN_DIARIZE_THREADS": "2"}),
+                        mock.patch.object(diarization, "_seg_session", side_effect=lambda threads: self.session),
+                        mock.patch.object(diarization, "build_extractor", side_effect=lambda threads=None: _SignExtractor())):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        os_env = __import__("os").environ
+        os_env.pop("GUSAN_DIARIZE_ENGINE", None)
+        self._saved = diarization.last_error
+        self.addCleanup(setattr, diarization, "last_error", self._saved)
+
+    def _talk(self, plan, seconds):
+        """Sound of ``seconds`` with +0.1 / -0.1 / 0 over the ``plan`` [(start, end, +1 | -1)]."""
+        a = self.np.zeros(int(seconds * 16000), self.np.float32)
+        for s, e, sign in plan:
+            a[int(s * 16000):int(e * 16000)] = 0.1 * sign
+        return a
+
+    def _who(self, turns, t):
+        for s, e, k in turns:
+            if s <= t < e:
+                return k
+        return None
+
+    def test_two_people_taking_turns_are_two_voices_with_their_own_turns(self):
+        plan = [(0.0, 12.0, 1), (13.0, 30.0, -1), (30.5, 45.0, 1), (45.5, 61.0, -1)]
+        marks = []
+        turns = diarization.diarize(self._talk(plan, 62.0), on_progress=lambda d, t: marks.append((d, t)))
+        self.assertEqual(diarization.last_error, "")
+        self.assertEqual(len({k for _s, _e, k in turns}), 2)
+        a, b = self._who(turns, 5.0), self._who(turns, 20.0)
+        self.assertNotEqual(a, b)
+        self.assertEqual([self._who(turns, t) for t in (5.0, 20.0, 40.0, 55.0)], [a, b, a, b])
+        changes = [s for s, _e, _k in turns[1:]]
+        for truth, got in zip((12.5, 30.25, 45.25), changes):
+            self.assertAlmostEqual(got, truth, delta=0.6)
+        self.assertEqual(turns, sorted(turns))
+        self.assertTrue(all(isinstance(k, int) for _s, _e, k in turns))
+        self.assertEqual(marks[-1], (1000, 1000))                     # thousandths of the work, in order
+        self.assertEqual([d for d, _t in marks], sorted(d for d, _t in marks))
+
+    def test_one_person_is_one_voice(self):
+        turns = diarization.diarize(self._talk([(1.0, 20.0, 1), (21.0, 40.0, 1)], 42.0))
+        self.assertEqual({k for _s, _e, k in turns}, {0})
+        self.assertGreater(sum(e - s for s, e, _k in turns), 35.0)
+
+    def test_silence_is_no_turns_and_bits_of_speech_are_one_voice(self):
+        self.assertEqual(diarization.diarize(self.np.zeros(16000 * 12, self.np.float32)), [])
+        turns = diarization.diarize(self._talk([(2.0, 2.6, 1), (6.0, 6.5, -1)], 12.0))
+        self.assertEqual({k for _s, _e, k in turns}, {0})            # too little to tell voices apart
+
+    def test_a_known_number_of_voices_is_passed_on(self):
+        plan = [(0.0, 12.0, 1), (13.0, 30.0, -1), (30.5, 45.0, 1)]
+        with mock.patch.object(diarization, "cluster_voices", wraps=diarization.cluster_voices) as spy:
+            diarization.diarize(self._talk(plan, 46.0), num_speakers=2)
+        self.assertEqual(spy.call_args[0][2], 2)
+
+    def test_the_fast_engine_does_not_need_sherpa_s_pipeline(self):
+        with mock.patch.object(diarization, "_build_diarizer", side_effect=AssertionError("not the old engine")):
+            turns = diarization.diarize(self._talk([(0.0, 12.0, 1), (13.0, 30.0, -1)], 31.0))
+        self.assertTrue(turns)
+
+    def test_without_onnxruntime_or_the_model_the_older_engine_runs(self):
+        class Seg:
+            def __init__(self, s, e, k):
+                self.start, self.end, self.speaker = s, e, k
+
+        class Res(list):
+            def sort_by_start_time(self):
+                return self
+
+        class Old:
+            def process(self, audio, callback=None):
+                return Res([Seg(0.0, 1.5, 3)])
+        with mock.patch.object(diarization, "_seg_session", side_effect=diarization.FastUnavailable("no onnxruntime")), \
+                mock.patch.object(diarization, "_build_diarizer", side_effect=lambda *a: Old()), \
+                mock.patch.object(diarization, "_diarizer", None):
+            self.assertEqual(diarization.diarize(self.np.zeros(32000, self.np.float32)), [(0.0, 1.5, 3)])
+
+    def test_sherpa_on_request(self):
+        with mock.patch.dict("os.environ", {"GUSAN_DIARIZE_ENGINE": "sherpa"}), \
+                mock.patch.object(diarization, "_diarize_fast", side_effect=AssertionError("not the fast engine")), \
+                mock.patch.object(diarization, "_build_diarizer", side_effect=RuntimeError("old engine asked")), \
+                mock.patch.object(diarization, "_diarizer", None):
+            self.assertEqual(diarization.diarize(self.np.zeros(32000, self.np.float32)), [])
+        self.assertIn("old engine asked", diarization.last_error)
+
+    def test_a_failure_midway_is_an_empty_result_with_its_reason(self):
+        with mock.patch.object(diarization, "build_extractor", side_effect=RuntimeError("model file is damaged")), \
+                mock.patch.object(diarization, "_build_diarizer", side_effect=AssertionError("no second engine")):
+            self.assertEqual(diarization.diarize(self._talk([(0.0, 12.0, 1)], 13.0)), [])
+        self.assertIn("model file is damaged", diarization.last_error)
+
+    def test_onnxruntime_or_a_damaged_model_is_fast_unavailable(self):
+        import sys
+        import tempfile
+        with mock.patch.dict(sys.modules, {"onnxruntime": None}):          # (an import of it fails)
+            with self.assertRaises(diarization.FastUnavailable):
+                _real_seg_session(2)
+        try:
+            import onnxruntime  # noqa: F401
+        except Exception:
+            self.skipTest("onnxruntime is not installed")
+        with tempfile.TemporaryDirectory() as d:
+            bad = __import__("os").path.join(d, "model.onnx")
+            with open(bad, "wb") as f:
+                f.write(b"x")
+            with mock.patch.object(diarization, "_seg_model_for_speed", return_value=bad):
+                with self.assertRaises(diarization.FastUnavailable):
+                    _real_seg_session(2)
+
+
+_real_seg_session = diarization._seg_session
+
+
+@unittest.skipUnless(_real_numpy() and diarization.is_available(),
+                     "diarization models / real numpy not available")
+class TestFastEngineSmoke(unittest.TestCase):
+    """The real models: the fast engine runs end to end and gives sane turns (noise and tones are no people)."""
+
+    def test_the_real_fast_engine_runs(self):
+        import numpy as np
+        try:
+            import onnxruntime  # noqa: F401
+        except Exception:
+            self.skipTest("onnxruntime is not installed")
+        rng = np.random.default_rng(5)
+        t = np.arange(16000 * 25) / 16000.0
+        audio = (0.01 * rng.standard_normal(len(t)) + 0.05 * np.sin(2 * np.pi * 220 * t)).astype(np.float32)
+        with mock.patch.dict("os.environ", {"GUSAN_DIARIZE_IN_PROCESS": "1", "GUSAN_DIARIZE_THREADS": "2"}):
+            __import__("os").environ.pop("GUSAN_DIARIZE_ENGINE", None)
+            turns = diarization.diarize(audio)
+        self.assertEqual(diarization.last_error, "")
+        for s, e, k in turns:
+            self.assertLess(s, e)
+            self.assertIsInstance(k, int)
+        self.assertLessEqual(len({k for _s, _e, k in turns}), 2)
 
 
 if __name__ == "__main__":

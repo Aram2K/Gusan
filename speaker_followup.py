@@ -238,6 +238,7 @@ class SpeakerFollowUp:
         "waiting" / "running"), ``stopping`` (Cancel was pressed, the worker has not ended yet),
         ``waiting_for`` (wait_reason), ``stage`` ("" | "reading" | "voices"), ``done`` and ``total``
         (the pass's own count, 0 until it has one), ``fraction`` (0..1, None while unknown),
+        (Gusan Cloud's pass, cloud_speakers: "sending" with its fraction, then "cloud" and "names" without one),
         ``eta_s`` (seconds left from this try's pace, None until it is worth saying) and ``tries``
         (interruptions that got nowhere so far). ``stage`` is "download" while the speaker model is
         fetched (first use), "reading" while the sound is read (the fraction of the voices already made
@@ -257,7 +258,7 @@ class SpeakerFollowUp:
                 return out
             p = self._prog.get(key) or {}
             out["stage"] = p.get("stage", "")
-            if out["stage"] in ("voices", "reading", "download") and p.get("total", 0) > 0:
+            if out["stage"] in ("voices", "reading", "download", "sending") and p.get("total", 0) > 0:
                 done, total = int(p.get("done", 0)), int(p["total"])
                 out["done"], out["total"] = done, total
                 out["fraction"] = max(0.0, min(1.0, done / float(total)))
@@ -357,7 +358,7 @@ class SpeakerFollowUp:
                 if p.get("first_t") is None:
                     p["first_t"], p["first_done"] = now, int(done)
                 p["done"], p["total"], p["last_t"] = int(done), int(total), now
-            elif stage in ("reading", "download"):
+            elif stage in ("reading", "download", "sending"):
                 p["done"], p["total"] = int(done), int(total)      # (no pace: the time left is the voices')
         if stage == "voices" and total:
             self.status_text = "Telling the voices apart… %d%%" % int(100.0 * done / total)
@@ -365,6 +366,12 @@ class SpeakerFollowUp:
             self.status_text = "Reading the call's sound…"
         elif stage == "download":
             self.status_text = "Getting the speaker model…"
+        elif stage == "sending":
+            self.status_text = "Sending the recording to Gusan Cloud…"
+        elif stage == "cloud":
+            self.status_text = "Gusan Cloud is telling the speakers apart…"
+        elif stage == "names":
+            self.status_text = "Finding the speakers' names…"
 
     def _forget(self, key):
         """Everything kept for a job that is over (or dropped)."""

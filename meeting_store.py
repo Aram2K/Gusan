@@ -89,6 +89,24 @@ def load_meta(folder):
         return {}
 
 
+_CHANGE_LISTENERS = []
+
+
+def on_change(fn):
+    """``fn(folder)`` after one of a meeting's files is written here, or a meeting is deleted, moved to the trash or
+    restored (meeting_cloud keeps its cloud copy in step). Called on the writer's thread: it must be quick."""
+    if fn not in _CHANGE_LISTENERS:
+        _CHANGE_LISTENERS.append(fn)
+
+
+def changed(folder):
+    for fn in list(_CHANGE_LISTENERS):
+        try:
+            fn(str(folder))
+        except Exception:
+            logger.debug("a meeting change listener failed", exc_info=True)
+
+
 def _atomic_write_text(path, text):
     """Write ``text`` to ``path`` through a temp file in the same folder and
     one rename, so a crash or a reader never sees half a file. Retries the
@@ -102,6 +120,7 @@ def _atomic_write_text(path, text):
         for attempt in range(5):
             try:
                 os.replace(tmp, path)
+                changed(path.parent)
                 return
             except PermissionError:
                 if attempt == 4:
@@ -973,6 +992,7 @@ def delete_meeting(folder):
         shutil.rmtree(target)
     except OSError:
         return False
+    changed(target)
     return not target.exists()
 
 

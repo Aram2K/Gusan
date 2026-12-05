@@ -9,19 +9,23 @@ worker thread through BgRunner; set ``SYNC_BG = True`` in tests to run it
 inline.
 """
 
+import hashlib
 import html as html_mod
 import logging
+import math
 import os
 import re
 import tempfile
 import threading
 from collections import deque
 
-from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication, QLinearGradient, QPainter
-from PySide6.QtWidgets import (QBoxLayout, QCheckBox, QComboBox, QFileDialog, QFrame, QGraphicsOpacityEffect, QHBoxLayout,
-                               QLabel, QMenu, QPlainTextEdit, QProgressBar, QScrollArea,
-                               QSizePolicy, QStackedWidget, QTextBrowser, QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import (QColor, QDesktopServices, QGuiApplication, QKeySequence, QLinearGradient, QPainter, QPen,
+                           QPixmap, QPolygonF, QRegion, QTextBlockFormat, QTextCharFormat, QTextCursor, QTextFormat)
+from PySide6.QtWidgets import (QApplication, QBoxLayout, QCheckBox, QComboBox, QFileDialog, QFrame,
+                               QGraphicsOpacityEffect, QHBoxLayout, QLabel, QLineEdit, QMenu, QPlainTextEdit,
+                               QProgressBar, QScrollArea, QSizePolicy, QStackedWidget, QTextBrowser, QTextEdit,
+                               QToolButton, QVBoxLayout, QWidget)
 
 import meeting_titles
 import rich_text
@@ -50,7 +54,7 @@ NOTION_REASONS = ("auth", "no_access", "rate", "offline", "full")      # telemet
 ARTICLE_MAX_W = 620                 # the notes card stops growing here (it reads best at this width)
 CHAT_MIN_W, CHAT_MAX_W = 320, 520   # the notes view's right column (the chat above People and the recording)
 CHAT_H, CHAT_H_NARROW = 420, 440    # the chat card's height: at least, and when it sits below the notes
-NARROW_W, WIDE_W = 830, 846         # the page is narrower than this: the column goes below the notes (the second
+NARROW_W, WIDE_W = 852, 868         # the page is narrower than this: the column goes below the notes (the second
                                     # number is where it goes back: no flicker while a scroll bar comes and goes)
 
 # ── words ────────────────────────────────────────────────────────────────────
@@ -236,6 +240,10 @@ QPlainTextEdit[gusan="notesBox"] {{ border-radius: 10px; padding: 10px 12px; }}
 QPlainTextEdit[gusan="bare"], QTextEdit[gusan="bare"], QTextBrowser[gusan="bare"] {{
     background: transparent; border: none; padding: 0px;
 }}
+QTextEdit[gusan="notesEdit"], QTextEdit[gusan="notesEdit"]:focus {{
+    background: transparent; border: none; border-radius: 0px; padding: 0px;
+}}
+QLabel[gusan="editHint"] {{ background: {c('surface')}; border-radius: 6px; padding: 1px 6px; }}
 QPushButton[gusan="personChip"] {{
     background: {c('bg2')}; border: 1px solid {c('line')}; border-radius: 13px; padding: 0px;
 }}
@@ -1479,6 +1487,26 @@ toggle_task_line = rich_text.toggle_task_line   # the notes with one checkbox li
 notes_plain = rich_text.notes_plain             # notes as plain paragraphs: no #, - [ ] -> ☐ / ☑
 
 
+def owner_names(owner):
+    """An action item's owner (parse_task: 'Aram, Marc') as its names."""
+    return [n.strip() for n in (owner or "").split(", ") if n.strip()]
+
+
+def owner_shown(owner, me=""):
+    """The owner as an action item says it: the viewer's own name is 'You' ('Aram, Marc' -> 'You, Marc'), the others
+    stay. ``me``: the viewer's first name (any case)."""
+    me = (me or "").strip().lower()
+    names = owner_names(owner)
+    if me:
+        names = ["You" if n.split()[0].lower() == me else n for n in names]
+    return ", ".join(dict.fromkeys(names)) if names else (owner or "")
+
+
+def owner_faces(names, me=""):
+    """The faces an action item draws for its owner's names: "You" is the viewer (their own face)."""
+    return [(me or n) if n.lower() == "you" else n for n in names]
+
+
 class ActionItem(QWidget):
     """One action item: checkbox, face, **Owner** task, due. The face and the bold name are only for a person: parse_task
     leaves out an empty or generic owner ('Them', 'Speaker 2', 'the other side'), so those items are just the task."""
@@ -1506,8 +1534,7 @@ class ActionItem(QWidget):
         if owner:
             # the person who recorded is drawn as in the sidebar, whether the notes say "You" or their name; two owners,
             # two faces
-            faces = [(me or n) if n.lower() == "you" else n for n in self._owner_names()]
-            lay.addWidget(Faces(faces, 22, me=me, parent=self), 0, Qt.AlignVCenter)
+            lay.addWidget(Faces(owner_faces(self._owner_names(), me), 22, me=me, parent=self), 0, Qt.AlignVCenter)
         self.text_label = QLabel(self)
         self.text_label.setTextFormat(Qt.RichText)
         self.text_label.setWordWrap(True)
@@ -1523,14 +1550,11 @@ class ActionItem(QWidget):
         theme.on_change(self, self._render)
 
     def _owner_names(self):
-        return [n.strip() for n in (self.owner or "").split(", ") if n.strip()]
+        return owner_names(self.owner)
 
     def owner_shown(self):
         """The owner as the chip says it: the viewer's own name is 'You' ('Aram, Marc' -> 'You, Marc'), the others stay."""
-        names = self._owner_names()
-        if self._me:
-            names = ["You" if n.split()[0].lower() == self._me else n for n in names]
-        return ", ".join(dict.fromkeys(names)) if names else (self.owner or "")
+        return owner_shown(self.owner, self._me)
 
     def _render(self):
         done = self.box.isChecked()
@@ -1549,9 +1573,13 @@ class ActionItem(QWidget):
 
 
 class NotesDoc(QWidget):
-    """The rendered notes (Summary, Decisions, Action items, Open questions, Discussion: its topics are sub-headings)."""
+    """The rendered notes (Summary, Decisions, Action items, Open questions, Discussion: its topics are sub-headings).
+
+    The notes themselves sit in ``body``. A click on them (not on a checkbox) asks for them to be edited
+    (``edit_requested``, when ``editable``): NotesView then shows its NotesEditor in the body's place (``editor``)."""
 
     task_toggled = Signal(int, bool)
+    edit_requested = Signal(int, object, object)    # (block number, the widget clicked or None, global QPoint)
     LINE = 23                   # 14.5 / 23 px, as the mockup's notes
     BULLET_TOP = 12             # the bullet dot on the first line's x-height middle (Qt sets the
                                 # baseline at 4/5 of a fixed line height)
@@ -1564,13 +1592,27 @@ class NotesDoc(QWidget):
         self._lay.setSpacing(0)
         self.tasks = []
         self.me = ""
+        self.body = None
+        self.editor = None          # NotesView's NotesEditor (kept from one render to the next)
+        self.editable = False
+        self.blocks = []            # [(the block's widget, its text label or None, kind)], in the notes' order
 
-    def render(self, md, banner=None, notices=(), written_by=None, blocks=None):
+    def set_editor(self, editor):
+        self.editor = editor
+        editor.setParent(self)
+        editor.hide()
+
+    def render(self, md, banner=None, notices=(), written_by=None, blocks=None, editable=False, editing=False):
         """``blocks`` (instead of parsing ``md``): parse_notes' blocks, plus
         ("html", rich text) paragraphs (the transcript shown when there are no notes). Parsed from ``md``, a section with
-        nothing under it is not shown and a topic under a section is a sub-heading (parse_notes(sections=True))."""
+        nothing under it is not shown and a topic under a section is a sub-heading (parse_notes(sections=True)).
+        ``editable``: a click on the notes asks for them to be edited; ``editing``: the editor is shown instead."""
+        if self.editor is not None:
+            self._lay.removeWidget(self.editor)         # (it outlives the render: never deleted with the rest)
         clear_layout(self._lay)
         self.tasks = []
+        self.blocks = []
+        self.editable = bool(editable)
         lay = self._lay
         if banner is not None:
             lay.addWidget(banner)
@@ -1584,64 +1626,133 @@ class NotesDoc(QWidget):
             lay.addSpacing(10)
         if notices:
             lay.addSpacing(10)
+        self.body = QWidget(self)
+        body = QVBoxLayout(self.body)
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
         first = True
         prev = None
         for kind, data in (parse_notes(md, sections=True) if blocks is None else blocks):
+            text = None
             if kind == "head":
                 if not first:
-                    lay.addSpacing(20)
-                lb = tlabel(data, 18, 600, "ink", display=True, wrap=True)
+                    body.addSpacing(20)
+                lb = text = tlabel(data, 18, 600, "ink", display=True, wrap=True)
                 lb.setTextFormat(Qt.PlainText)          # a heading the AI wrote is text, never markup
                 lb.setAccessibleName(data)
-                lay.addWidget(lb)
-                lay.addSpacing(10)
+                body.addWidget(lb)
+                body.addSpacing(10)
+                widget = lb
             elif kind == "subhead":
-                lay.addSpacing(0 if prev in ("head", None) else 14)
-                lb = tlabel(data, 15, 600, "ink", wrap=True)
+                body.addSpacing(0 if prev in ("head", None) else 14)
+                lb = text = tlabel(data, 15, 600, "ink", wrap=True)
                 lb.setTextFormat(Qt.PlainText)
                 lb.setAccessibleName(data)
-                lay.addWidget(lb)
-                lay.addSpacing(5)
+                body.addWidget(lb)
+                body.addSpacing(5)
+                widget = lb
             elif kind == "task":
                 if prev == "task":
-                    lay.addSpacing(4)
-                done, text, idx = data
-                item = ActionItem(done, text, idx, me=self.me, parent=self)
+                    body.addSpacing(4)
+                done, task_text, idx = data
+                item = ActionItem(done, task_text, idx, me=self.me, parent=self.body)
                 item.toggled.connect(self.task_toggled)
                 self.tasks.append(item)
-                lay.addWidget(item)
+                body.addWidget(item)
+                widget, text = item, item.text_label
             elif kind == "bullet":
                 if prev == "bullet":
-                    lay.addSpacing(4)
-                row = QHBoxLayout()
+                    body.addSpacing(4)
+                widget = QWidget(self.body)
+                row = QHBoxLayout(widget)
+                row.setContentsMargins(0, 0, 0, 0)
                 row.setSpacing(10)
                 holder = QVBoxLayout()
                 holder.setContentsMargins(0, self.BULLET_TOP, 0, 0)
                 holder.addWidget(dot_label("text2", 5))
                 holder.addStretch(1)
                 row.addLayout(holder)
-                t = tlabel("", 14.5, 400, "text", wrap=True)
+                t = text = tlabel("", 14.5, 400, "text", wrap=True)
                 t.setTextFormat(Qt.RichText)
                 t.setText(with_line_height(md_inline(data), self.LINE))
                 t.setTextInteractionFlags(Qt.TextSelectableByMouse)
                 row.addWidget(t, 1)
-                lay.addLayout(row)
+                body.addWidget(widget)
             else:
                 if prev in ("para", "quote", "html"):
-                    lay.addSpacing(10)
-                t = tlabel("", 14.5, 400, "muted" if kind == "quote" else "text", wrap=True)
+                    body.addSpacing(10)
+                t = text = widget = tlabel("", 14.5, 400, "muted" if kind == "quote" else "text", wrap=True)
                 t.setTextFormat(Qt.RichText)
                 t.setText(with_line_height(data if kind == "html" else md_inline(data), self.LINE))
                 t.setTextInteractionFlags(Qt.TextSelectableByMouse)
-                lay.addWidget(t)
+                body.addWidget(t)
+            self.blocks.append((widget, text, kind))
             first = False
             prev = kind
+        lay.addWidget(self.body)
+        if self.editor is not None:
+            lay.addWidget(self.editor)
+            self.body.setVisible(not editing)
+            self.editor.setVisible(bool(editing))
+        if self.editable:
+            self.body.setCursor(Qt.IBeamCursor)         # (the cue that a click puts the cursor there)
+            self.body.installEventFilter(self)
+            for w in self.body.findChildren(QWidget):
+                if not isinstance(w, QCheckBox):
+                    w.installEventFilter(self)
         if written_by is not None:
             lay.addSpacing(20)
             lay.addWidget(Divider(self))
             lay.addSpacing(20)
             lay.addWidget(written_by)
         lay.addStretch(1)
+
+    # ── a click on the notes: edit them, right there ──
+    def _block_at(self, widget):
+        """The number of the block ``widget`` is (or is in), or -1."""
+        w = widget
+        while w is not None and w is not self.body:
+            for i, (top, _text, _kind) in enumerate(self.blocks):
+                if w is top:
+                    return i
+            w = w.parentWidget()
+        return -1
+
+    def _nearest_block(self, y):
+        """The block nearest to ``y`` (in the body), for a click between two of them."""
+        best, dist = -1, None
+        for i, (top, _text, _kind) in enumerate(self.blocks):
+            g = top.geometry()
+            d = 0 if g.top() <= y <= g.bottom() else min(abs(y - g.top()), abs(y - g.bottom()))
+            if dist is None or d < dist:
+                best, dist = i, d
+        return best
+
+    def eventFilter(self, obj, ev):                                    # noqa: N802 (Qt name)
+        if (ev.type() == QEvent.MouseButtonPress and self.editable and ev.button() == Qt.LeftButton
+                and self.body is not None and isinstance(obj, QWidget)):
+            gpos = ev.globalPosition().toPoint()
+            if obj is self.body:
+                i = self._nearest_block(ev.position().toPoint().y())
+                self.edit_requested.emit(i, None, gpos)
+            else:
+                i = self._block_at(obj)
+                if i < 0:
+                    return False
+                self.edit_requested.emit(i, obj, gpos)
+            return True
+        return False
+
+    def mousePressEvent(self, e):                                       # noqa: N802 (Qt name)
+        """A click in the margin beside the notes edits them too (the line nearest to it)."""
+        body = self.body
+        if (self.editable and e.button() == Qt.LeftButton and body is not None and body.isVisible()
+                and body.geometry().top() <= e.position().y() <= body.geometry().bottom()):
+            self.edit_requested.emit(self._nearest_block(int(e.position().y()) - body.y()), None,
+                                     e.globalPosition().toPoint())
+            e.accept()
+            return
+        super().mousePressEvent(e)
 
 
 def written_by_row(label_text, parent=None):
@@ -1676,9 +1787,931 @@ def written_by_row(label_text, parent=None):
     return w
 
 
+# ── the AI notes, edited where they are read ─────────────────────────────────
+# NotesEditor is the notes as a QTextEdit, one block per block of parse_notes(md, sections=True) - the same headings,
+# sub-headings, paragraphs, bullets and action items (their checkboxes drawn by hand) in the reading look, never a
+# Markdown mark. It writes back the same Markdown notes.md had: a block nobody changed keeps its own lines, and what
+# the notes hid (an empty section) stays where it was; a changed or new block is written the plain way
+# (to_markdown). Inline bold and italic come and go as **bold** and *italic*.
+_P_KIND = QTextFormat.UserProperty + 1         # block: "head" | "subhead" | "para" | "quote" | "bullet" | "task"
+_P_LEVEL = QTextFormat.UserProperty + 2        # block: a heading's number of "#" in notes.md
+_P_ORIG = QTextFormat.UserProperty + 3         # block: the notes' block it was made from (a split or a new one: none)
+_P_SIG = QTextFormat.UserProperty + 4          # block: what it said then (still the same: its lines go back as they were)
+_P_DONE = QTextFormat.UserProperty + 5         # block: an action item is ticked
+_P_OWNER = QTextFormat.UserProperty + 6        # block: an action item's owner as notes.md says it ("Aram")
+_P_OWNER_SHOWN = QTextFormat.UserProperty + 7  # block: ... and as the page shows it ("You")
+_P_DUE = QTextFormat.UserProperty + 8          # block: its due as notes.md says it ("Wed")
+_P_DUE_SHOWN = QTextFormat.UserProperty + 9    # block: ... and as the page shows it ("by Wed")
+_P_PREFIX = QTextFormat.UserProperty + 10      # block: a bullet's own mark ("- ", "* ", "1. ")
+_P_FACE = QTextFormat.UserProperty + 11        # block: the room an action item's owner's faces take before its text
+_P_ROLE = QTextFormat.UserProperty + 20        # text: "owner" | "due" (an action item's parts), else none
+_P_BOLD = QTextFormat.UserProperty + 21        # text: **bold** (a heading's own weight is not bold text)
+_LIST_KINDS = ("bullet", "task")
+_HEAD_KINDS = ("head", "subhead")
+_TASK_BOX, _TASK_GUTTER, _BULLET_GUTTER = 18, 28, 15         # (ActionItem's 18 px box and its 10 px gap)
+_SPACING_AFTER = {"head": 10, "subhead": 5}
+
+
+def _gap(prev, kind):
+    """The room above a block that follows a ``prev`` block: NotesDoc's spacing, so editing moves nothing. (An action
+    item's 22 px line sits in a row of 30: 4 px above and below it.)"""
+    if prev is None:
+        return 4 if kind == "task" else 0
+    g = _SPACING_AFTER.get(prev, 0)
+    if kind == "head":
+        g += 20
+    elif kind == "subhead":
+        g += 0 if prev == "head" else 14
+    elif kind in _LIST_KINDS:
+        g += 4 if prev == kind else 0
+    elif kind in ("para", "quote"):
+        g += 10 if prev in ("para", "quote") else 0
+    return g + (4 if kind == "task" else 0) + (4 if prev == "task" else 0)
+
+
+def _notes_hash(md):
+    """A short fingerprint of the notes: meta ``notes_edited`` holds the one of the notes the person last changed,
+    so "Rewrite notes" can tell notes they edited from the ones Gusan wrote."""
+    return hashlib.sha1((md or "").encode("utf-8")).hexdigest()[:16]
+
+
+def notes_ranges(md):
+    """[(first line, last line)] in ``md.split("\\n")`` of each block parse_notes(md, sections=True) gives - the lines a
+    block was read from - or None when that can't be told for sure (the notes are then written back block by block).
+    It reads the lines as rich_text does, and checks it read the same blocks."""
+    try:
+        R = rich_text
+        lines = [ln[:-1] if ln.endswith("\r") else ln for ln in (md or "").split("\n")]
+        out, para = [], []
+
+        def flush():
+            if para:
+                out.append((("para", " ".join(t for t, _i in para)), para[0][1], para[-1][1]))
+                del para[:]
+        i, n = 0, len(lines)
+        while i < n:
+            raw = lines[i]
+            s = raw.strip()
+            if not s:
+                flush()
+                i += 1
+                continue
+            f = R._FENCE_RE.match(raw)
+            if f:
+                flush()
+                mark = f.group(1)
+                closing = re.compile(r"^\s*%s{%d,}\s*$" % (re.escape(mark[0]), len(mark)))
+                start, body = i, []
+                i += 1
+                while i < n and not closing.match(lines[i]):
+                    body.append(lines[i])
+                    i += 1
+                out.append((("code", f.group(2), "\n".join(body)), start, min(i, n - 1)))
+                i += 1
+                continue
+            here = i
+            i += 1
+            m = R._HEAD_RE.match(s)
+            if m:
+                flush()
+                out.append((("head", len(m.group(1)), R._strip_md(m.group(2))), here, here))
+                continue
+            m = R._BOLD_HEAD_RE.match(s)
+            if m:
+                flush()
+                out.append((("head", R.BOLD_HEAD_LEVEL, m.group(1).strip()), here, here))
+                continue
+            m = R._TASK_RE.match(s)
+            if m:
+                flush()
+                out.append((("task", m.group(1).lower() == "x", m.group(2), here), here, here))
+                continue
+            m = R._NUM_RE.match(s)
+            if m:
+                flush()
+                out.append((("num", int(m.group(1)), m.group(2)), here, here))
+                continue
+            m = R._BULLET_RE.match(s)
+            if m:
+                flush()
+                out.append((("bullet", m.group(1)), here, here))
+                continue
+            if s.startswith(">"):
+                flush()
+                out.append((("quote", s.lstrip("> ").strip()), here, here))
+                continue
+            if R._RULE_RE.fullmatch(s):
+                flush()
+                continue
+            para.append((s, here))
+        flush()
+        blocks = [b for b, _s, _e in out]
+        if blocks != [b for b, _gap in R._scan(md, " ")]:
+            return None
+        where = {id(b): (s, e) for b, s, e in out}
+        ranges = [where[id(b)] for b in R._without_empty_sections(blocks)]
+        if len(ranges) != len(parse_notes(md, sections=True)):
+            return None
+        return ranges
+    except Exception:
+        logger.debug("the notes' lines could not be told apart", exc_info=True)
+        return None
+
+
+def _starts_block(line):
+    """A notes.md line that begins a block of its own (a heading, an item, a quote, a fence, a rule)."""
+    s = (line or "").strip()
+    try:
+        return bool(rich_text._BLOCK_START_RE.match(line) or rich_text._BOLD_HEAD_RE.match(s)
+                    or rich_text._RULE_RE.fullmatch(s))
+    except Exception:
+        return s.startswith(("#", "-", "*", ">", "`", "~"))
+
+
+def _needs_blank(prev, kind):
+    """A blank line between a ``prev`` block and the next: before a heading, and between two paragraphs (one line
+    under another would be read as one paragraph)."""
+    return kind in _HEAD_KINDS or (prev in ("para", "quote", "line") and kind in ("para", "quote"))
+
+
+def _assemble(items, tail):
+    """[("gap", line) | (kind, text)] -> notes.md: a line between blocks where Markdown needs one, never two blank
+    lines, none at the start or the end (``tail``: the file ends in a new line)."""
+    out, prev = [], None
+    for kind, text in items:
+        if kind == "gap":
+            if not text.strip():
+                if prev not in (None, "blank"):
+                    out.append(text)
+                    prev = "blank"
+                continue
+            if prev in ("para", "quote") and not _starts_block(text):
+                out.append("")
+            out.append(text)
+            prev = "line"
+            continue
+        if not text.strip():
+            continue                                    # a block emptied while editing is gone
+        if prev not in (None, "blank") and _needs_blank(prev, kind):
+            out.append("")
+        out.append(text)
+        prev = kind
+    while out and not out[-1].strip():
+        out.pop()
+    md = "\n".join(out)
+    return md + "\n" if (tail and md) else md
+
+
+def _wrap(text, bold, italic):
+    """A run of text with its **bold** / *italic* marks (the spaces at its ends stay outside them)."""
+    core = text.strip()
+    if not core or not (bold or italic):
+        return text
+    lead, trail = text[:len(text) - len(text.lstrip())], text[len(text.rstrip()):]
+    mark = ("**_", "_**") if bold and italic else (("**", "**") if bold else ("*", "*"))
+    return lead + mark[0] + core + mark[1] + trail
+
+
+def _inline_md(runs):
+    """[(text, bold, italic)] -> one line of Markdown."""
+    merged = []
+    for text, bold, italic in runs:
+        if merged and merged[-1][1:] == (bool(bold), bool(italic)):
+            merged[-1] = (merged[-1][0] + text, bool(bold), bool(italic))
+        else:
+            merged.append((text, bool(bold), bool(italic)))
+    return "".join(_wrap(t, b, i) for t, b, i in merged).strip()
+
+
+def _plain_due(text):
+    """A due typed while editing, as notes.md keeps it: "by Friday" is "Friday" (the page says "by" again)."""
+    s = " ".join((text or "").split())
+    if s.lower().startswith("by "):
+        rest = s[3:].strip()
+        try:
+            if rich_text._BY_DUE.match(rest):
+                return rest
+        except Exception:
+            return rest
+    return s
+
+
+class NotesEditor(QTextEdit):
+    """The AI notes being edited (see the notes above): as tall as its text (the notes' own scroll area scrolls), no
+    frame, Esc ends it (``finished``), and so does Tab or a click that takes the cursor away (``left``)."""
+
+    finished = Signal()
+    left = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setProperty("gusan", "notesEdit")
+        self.setAccessibleName("AI notes")
+        self.setFrameShape(QFrame.NoFrame)
+        self.setAcceptRichText(False)                   # a paste is plain text in the notes' own look
+        self.setTabChangesFocus(True)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setLineWrapMode(QTextEdit.WidgetWidth)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.viewport().setAutoFillBackground(False)
+        self.viewport().setMouseTracking(True)
+        self.setFont(theme.font(14.5))
+        doc = self.document()
+        doc.setDocumentMargin(0)
+        doc.setDefaultFont(theme.font(14.5))
+        doc.documentLayout().documentSizeChanged.connect(self.fit)
+        self.me = ""
+        self._md = ""
+        self._lines = []
+        self._ranges = None
+        self._src = []
+        self._faces = {}
+
+    # ── the notes in, the notes out ──
+    def load(self, md, me=""):
+        """Show ``md`` (notes.md) to be edited; nothing to undo yet."""
+        self.me = me or ""
+        self._md = md or ""
+        self._lines = self._md.split("\n")
+        blocks = parse_notes(self._md, sections=True)
+        self._ranges = notes_ranges(self._md)
+        self._src = ["\n".join(self._lines[s:e + 1]) for s, e in self._ranges] if self._ranges else [None] * len(blocks)
+        self._faces = {}
+        doc = self.document()
+        doc.setUndoRedoEnabled(False)
+        doc.clear()
+        c = QTextCursor(doc)
+        for i, (kind, data) in enumerate(blocks):
+            bf = QTextBlockFormat()
+            bf.setProperty(_P_KIND, kind if kind in ("head", "subhead", "para", "quote", "bullet", "task") else "para")
+            bf.setProperty(_P_ORIG, i)
+            src = self._src[i] if i < len(self._src) else None
+            runs = []
+            if kind in _HEAD_KINDS:
+                level = 2 if kind == "head" else 3
+                s = (src or "").strip()
+                m = rich_text._HEAD_RE.match(s) if s else None
+                if m:
+                    level = len(m.group(1))
+                elif s and rich_text._BOLD_HEAD_RE.match(s):
+                    level = rich_text.BOLD_HEAD_LEVEL
+                bf.setProperty(_P_LEVEL, level)
+                runs = [(str(data), False, False, None)]
+            elif kind == "task":
+                done, text, _idx = data
+                task, owner, due_shown = parse_task(text)
+                _t, _o, due = rich_text.split_task(text)
+                shown = owner_shown(owner, self.me)
+                bf.setProperty(_P_DONE, bool(done))
+                bf.setProperty(_P_OWNER, owner)
+                bf.setProperty(_P_OWNER_SHOWN, shown)
+                bf.setProperty(_P_DUE, due)
+                bf.setProperty(_P_DUE_SHOWN, due_shown)
+                faces = min(3, len(owner_names(owner)))
+                bf.setProperty(_P_FACE, (22 + 15 * (faces - 1) + 10) if faces else 0)   # (as ActionItem: 10 px after)
+                if shown:
+                    runs += [(shown, False, False, "owner"), ("  ", False, False, None)]
+                runs += [(t, b, it, None) for t, b, it in rich_text.inline_runs(task)]
+                if due_shown:
+                    runs += [("  ", False, False, None), (due_shown, False, False, "due")]
+            else:
+                if kind == "bullet":
+                    m = re.match(r"^\s*([-*•]|\d+[.)])\s+", src or "")
+                    bf.setProperty(_P_PREFIX, (m.group(1) + " ") if m else "- ")
+                runs = [(t, b, it, None) for t, b, it in rich_text.inline_runs(str(data).replace("\n", " "))]
+            if i == 0:
+                c.setBlockFormat(bf)
+            else:
+                c.insertBlock(bf)
+            for text, bold, italic, role in runs:
+                fmt = QTextCharFormat()
+                if bold:
+                    fmt.setProperty(_P_BOLD, True)
+                if italic:
+                    fmt.setFontItalic(True)
+                if role:
+                    fmt.setProperty(_P_ROLE, role)
+                c.insertText(text, fmt)
+        self.restyle(undoable=False)
+        b = doc.begin()
+        while b.isValid():                              # what each block says now: unchanged, it goes back as it was
+            bf = b.blockFormat()
+            bf.setProperty(_P_SIG, self._sig(b))
+            QTextCursor(b).setBlockFormat(bf)
+            b = b.next()
+        doc.setUndoRedoEnabled(True)
+        doc.setModified(False)
+        self.fit()
+
+    @staticmethod
+    def kind(block):
+        return str(block.blockFormat().property(_P_KIND) or "para")
+
+    @staticmethod
+    def _runs(block):
+        """The block's text as merged runs: [(text, bold, italic, role)]."""
+        out = []
+        it = block.begin()
+        while not it.atEnd():
+            f = it.fragment()
+            it += 1
+            if not f.isValid():
+                continue
+            fmt = f.charFormat()
+            role = fmt.property(_P_ROLE) or None
+            key = (bool(fmt.property(_P_BOLD)), bool(fmt.fontItalic()), role)
+            text = (f.text().replace(" ", " ").replace(" ", " ").replace(" ", " ")
+                    .replace("￼", ""))
+            if out and out[-1][1:] == key:
+                out[-1] = (out[-1][0] + text,) + key
+            else:
+                out.append((text,) + key)
+        return out
+
+    def _sig(self, block):
+        bf = block.blockFormat()
+        return repr((self.kind(block), bf.property(_P_LEVEL), self._runs(block)))
+
+    def _block_md(self, block):
+        """One block as notes.md writes it ("" for an empty one)."""
+        bf = block.blockFormat()
+        kind = self.kind(block)
+        orig = bf.property(_P_ORIG)
+        src = self._src[orig] if isinstance(orig, int) and 0 <= orig < len(self._src) else None
+        done = bool(bf.property(_P_DONE))
+        if src is not None and bf.property(_P_SIG) == self._sig(block):
+            if kind == "task":                          # the same words: only its box may have been ticked
+                return toggle_task_line(src, 0, done)
+            return src
+        runs = self._runs(block)
+        if kind in _HEAD_KINDS:
+            text = " ".join("".join(r[0] for r in runs).split())
+            level = bf.property(_P_LEVEL) or (2 if kind == "head" else 3)
+            return ("#" * int(level) + " " + text) if text else ""
+        if kind == "task":
+            owner_text = " ".join("".join(r[0] for r in runs if r[3] == "owner").split())
+            due_text = " ".join("".join(r[0] for r in runs if r[3] == "due").split())
+            task = _inline_md([r[:3] for r in runs if r[3] is None])
+            owner = (bf.property(_P_OWNER) or "") if owner_text and owner_text == bf.property(_P_OWNER_SHOWN) \
+                else owner_text
+            due = (bf.property(_P_DUE) or "") if due_text and due_text == bf.property(_P_DUE_SHOWN) \
+                else _plain_due(due_text)
+            meta = rich_text.render_task_meta(owner, due)
+            if not (task or meta):
+                return ""
+            return ("- [x] " if done else "- [ ] ") + (task + meta if task else meta.lstrip())
+        text = _inline_md([r[:3] for r in runs])
+        if not text:
+            return ""
+        if kind == "quote":
+            return "> " + text
+        if kind == "bullet":
+            return (bf.property(_P_PREFIX) or "- ") + text
+        return text
+
+    def to_markdown(self):
+        """The notes as they are now, in the Markdown notes.md had (see the notes above this class)."""
+        doc = self.document()
+        entries = []
+        b = doc.begin()
+        while b.isValid():
+            orig = b.blockFormat().property(_P_ORIG)
+            entries.append((orig if isinstance(orig, int) else None, self.kind(b), self._block_md(b)))
+            b = b.next()
+        n = len(self._src)
+        if ([e[0] for e in entries] == list(range(n)) and self._ranges
+                and all(e[2] == self._src[i] for i, e in enumerate(entries))):
+            return self._md                             # nothing changed
+        tail = self._md.endswith("\n")
+        if not self._ranges:
+            return _assemble([(k, t) for _o, k, t in entries], tail)
+        # Each block made from the notes stands where its lines were; a new block (or the second half of a split one)
+        # follows the block before it; the lines no block was read from (blank ones, an empty section) stay.
+        lead, groups, last = [], {}, -1
+        for orig, kind, text in entries:
+            if orig is not None and last < orig < n:
+                last = orig
+                groups[orig] = [(kind, text)]
+            elif last < 0:
+                lead.append((kind, text))
+            else:
+                groups[last].append((kind, text))
+        items = list(lead)
+        pos = 0
+        for i, (s, e) in enumerate(self._ranges):
+            items += [("gap", ln) for ln in self._lines[pos:s]]
+            items += groups.get(i, [])
+            pos = e + 1
+        items += [("gap", ln) for ln in self._lines[pos:]]
+        return _assemble(items, tail)
+
+    # ── the look ──
+    def _char_format(self, kind, done, role, bold, italic):
+        fmt = QTextCharFormat()
+        if kind == "head":
+            font, tone = theme.font(18, 600, display=True), "ink"
+        elif kind == "subhead":
+            font, tone = theme.font(15, 600), "ink"
+        elif role == "owner":
+            font, tone = theme.font(14.5, 700), "ink"
+        elif role == "due":
+            font, tone = theme.font(12.5), "muted"
+        else:
+            font = theme.font(14.5, 700 if bold else 400)
+            tone = "muted" if kind == "quote" or (kind == "task" and done) else "text"
+        if italic and kind not in _HEAD_KINDS:
+            font.setItalic(True)
+        fmt.setFont(font)
+        fmt.setForeground(theme.qcolor(tone))
+        if kind == "task" and done and not role:
+            fmt.setFontStrikeOut(True)
+        if role:
+            fmt.setProperty(_P_ROLE, role)
+        if bold and kind not in _HEAD_KINDS:
+            fmt.setProperty(_P_BOLD, True)
+        return fmt
+
+    def restyle(self, undoable=True):
+        """Every block in its kind's look, after the place it has (the spacing above a block depends on the one before
+        it); a theme switch draws the colours again. One undo step with whatever changed the blocks."""
+        doc = self.document()
+        c = QTextCursor(doc)
+        if undoable:
+            c.beginEditBlock()
+        prev = None
+        b = doc.begin()
+        while b.isValid():
+            kind = self.kind(b)
+            bf = b.blockFormat()
+            bf.setTopMargin(_gap(prev, kind))
+            bf.setBottomMargin(4 if kind == "task" and not b.next().isValid() else 0)
+            fixed = QTextBlockFormat.LineHeightTypes.FixedHeight.value
+            if kind in ("para", "quote", "bullet"):
+                bf.setLineHeight(NotesDoc.LINE, fixed)
+            elif kind == "task":
+                bf.setLineHeight(22, fixed)
+            else:
+                bf.setLineHeight(100, QTextBlockFormat.LineHeightTypes.ProportionalHeight.value)
+            gutter = {"bullet": _BULLET_GUTTER, "task": _TASK_GUTTER + int(bf.property(_P_FACE) or 0)}.get(kind, 0)
+            bf.setLeftMargin(gutter)
+            bf.setTextIndent(0)
+            bf.setIndent(0)
+            c.setPosition(b.position())
+            c.setBlockFormat(bf)
+            done = bool(bf.property(_P_DONE))
+            c.setBlockCharFormat(self._char_format(kind, done, None, False, False))
+            it = b.begin()
+            pieces = []
+            while not it.atEnd():
+                f = it.fragment()
+                it += 1
+                if f.isValid():
+                    fmt = f.charFormat()
+                    pieces.append((f.position(), f.length(), fmt.property(_P_ROLE) or None,
+                                   bool(fmt.property(_P_BOLD)), bool(fmt.fontItalic())))
+            for pos, length, role, bold, italic in pieces:
+                c.setPosition(pos)
+                c.setPosition(pos + length, QTextCursor.KeepAnchor)
+                c.setCharFormat(self._char_format(kind, done, role, bold, italic))
+            if kind == "task" and done:
+                self._unstrike_gaps(c, b)
+            prev = kind
+            b = b.next()
+        if undoable:
+            c.endEditBlock()
+        self._faces = {}
+        self.viewport().update()
+
+    def fit(self, *_):
+        """As tall as the text: nothing scrolls inside (the page does)."""
+        h = int(math.ceil(self.document().size().height())) + 2 * self.frameWidth() + 2
+        if self.height() != h or self.minimumHeight() != h:
+            self.setFixedHeight(h)
+            self.resize(self.width(), h)
+        if self.verticalScrollBar().value():
+            self.verticalScrollBar().setValue(0)
+
+    # ── where things are ──
+    def _line_origin(self, block):
+        """Where the block's first line starts, in the viewport."""
+        lay = block.layout()
+        pos = lay.position()
+        if lay.lineCount():
+            line = lay.lineAt(0)
+            pos = pos + QPointF(line.x(), line.y())
+        return pos - QPointF(self.horizontalScrollBar().value(), self.verticalScrollBar().value())
+
+    def box_rect(self, block):
+        """An action item's checkbox, in the viewport."""
+        o = self._line_origin(block)
+        face = int(block.blockFormat().property(_P_FACE) or 0)
+        return QRectF(o.x() - _TASK_GUTTER - face, o.y() + (22 - _TASK_BOX) / 2.0, _TASK_BOX, _TASK_BOX)
+
+    def _box_at(self, pos):
+        b = self.document().begin()
+        while b.isValid():
+            if self.kind(b) == "task" and self.box_rect(b).adjusted(-4, -4, 4, 4).contains(QPointF(pos)):
+                return b
+            b = b.next()
+        return None
+
+    def place(self, index, rel=None, at_end=False):
+        """Put the cursor in block ``index``: at ``rel`` (a point from the top left of the block's text as it was read),
+        at its end, or at its start."""
+        doc = self.document()
+        if doc.blockCount() == 0:
+            return
+        b = doc.findBlockByNumber(index) if 0 <= index < doc.blockCount() else doc.lastBlock()
+        c = QTextCursor(b)
+        if at_end:
+            c.movePosition(QTextCursor.EndOfBlock)
+        elif rel is not None:
+            lay = b.layout()
+            r = lay.boundingRect()
+            o = self._line_origin(b) + QPointF(self.horizontalScrollBar().value(), self.verticalScrollBar().value())
+            y = min(max(o.y() + rel.y(), lay.position().y() + 1), lay.position().y() + r.height() - 1)
+            hit = doc.documentLayout().hitTest(QPointF(o.x() + max(0, rel.x()), y), Qt.FuzzyHit)
+            if hit >= 0:
+                c.setPosition(min(max(hit, b.position()), b.position() + b.length() - 1))
+        self.setTextCursor(c)
+
+    def block_top(self, index):
+        """The y of block ``index``'s first line in the editor (or 0)."""
+        b = self.document().findBlockByNumber(index)
+        return int(self._line_origin(b).y()) if b.isValid() else 0
+
+    # ── editing ──
+    def toggle_task(self, block, done=None):
+        bf = block.blockFormat()
+        done = (not bool(bf.property(_P_DONE))) if done is None else bool(done)
+        c = QTextCursor(block)
+        c.beginEditBlock()
+        bf.setProperty(_P_DONE, done)
+        c.setBlockFormat(bf)
+        kind = self.kind(block)
+        it = block.begin()
+        pieces = []
+        while not it.atEnd():
+            f = it.fragment()
+            it += 1
+            if f.isValid():
+                fmt = f.charFormat()
+                pieces.append((f.position(), f.length(), fmt.property(_P_ROLE) or None,
+                               bool(fmt.property(_P_BOLD)), bool(fmt.fontItalic())))
+        for pos, length, role, bold, italic in pieces:
+            c.setPosition(pos)
+            c.setPosition(pos + length, QTextCursor.KeepAnchor)
+            c.setCharFormat(self._char_format(kind, done, role, bold, italic))
+        if kind == "task" and done:
+            self._unstrike_gaps(c, block)
+        c.endEditBlock()
+        self.viewport().update()
+
+    @staticmethod
+    def _unstrike_gaps(c, block):
+        """A ticked item is struck through its words only: not the room after the owner or before the due."""
+        text, start = block.text(), block.position()
+        spans = []
+        it = block.begin()
+        while not it.atEnd():
+            f = it.fragment()
+            it += 1
+            if f.isValid() and not f.charFormat().property(_P_ROLE):
+                a = f.position() - start
+                if spans and spans[-1][1] == a:
+                    spans[-1] = (spans[-1][0], a + f.length())
+                else:
+                    spans.append((a, a + f.length()))
+        plain = QTextCharFormat()
+        plain.setFontStrikeOut(False)
+        for a, e in spans:
+            seg = text[a:e]
+            lead, trail = len(seg) - len(seg.lstrip()), len(seg) - len(seg.rstrip())
+            for x, y in ((a, a + lead), (e - trail, e)):
+                if y > x:
+                    c.setPosition(start + x)
+                    c.setPosition(start + y, QTextCursor.KeepAnchor)
+                    c.mergeCharFormat(plain)
+
+    def _set_kind(self, block, kind, cursor=None):
+        """``block`` becomes a paragraph, a bullet... (its action item's parts are plain text then)."""
+        bf = block.blockFormat()
+        bf.setProperty(_P_KIND, kind)
+        for p in (_P_DONE, _P_OWNER, _P_OWNER_SHOWN, _P_DUE, _P_DUE_SHOWN, _P_FACE):
+            bf.clearProperty(p)
+        c = cursor or QTextCursor(block)
+        c.setPosition(block.position())
+        c.setBlockFormat(bf)
+        it = block.begin()
+        pieces = []
+        while not it.atEnd():
+            f = it.fragment()
+            it += 1
+            if f.isValid() and f.charFormat().property(_P_ROLE):
+                pieces.append((f.position(), f.length(), QTextCharFormat(f.charFormat())))
+        for pos, length, fmt in pieces:             # an owner or a due is plain text in a paragraph
+            fmt.clearProperty(_P_ROLE)
+            c.setPosition(pos)
+            c.setPosition(pos + length, QTextCursor.KeepAnchor)
+            c.setCharFormat(fmt)
+        c.setPosition(block.position())
+
+    def _new_block(self, c, kind):
+        """A fresh block of ``kind`` after the cursor's (nothing of the one before carried over)."""
+        bf = QTextBlockFormat()
+        bf.setProperty(_P_KIND, kind)
+        prefix = c.block().blockFormat().property(_P_PREFIX)
+        if kind == "bullet" and prefix:
+            bf.setProperty(_P_PREFIX, prefix)
+        c.insertBlock(bf, self._char_format(kind, False, None, False, False))
+
+    def _enter(self):
+        c = self.textCursor()
+        c.beginEditBlock()
+        if c.hasSelection():
+            c.removeSelectedText()
+        b = c.block()
+        kind = self.kind(b)
+        if kind in _LIST_KINDS and not b.text().strip():
+            self._set_kind(b, "para", c)                # Enter on an empty item ends the list
+        elif c.atBlockEnd():
+            self._new_block(c, {"head": "para", "subhead": "para", "quote": "para"}.get(kind, kind))
+        else:
+            c.insertBlock()                             # split: both halves keep the kind
+            bf = c.block().blockFormat()
+            bf.clearProperty(_P_FACE)
+            c.setBlockFormat(bf)
+        self.restyle_in(c)
+        c.endEditBlock()
+        self.setTextCursor(c)
+        self.ensureCursorVisible()
+
+    def restyle_in(self, _cursor):
+        """restyle() inside an edit the cursor has open (one undo step)."""
+        self.restyle(undoable=False)
+
+    def _toggle_inline(self, prop):
+        c = self.textCursor()
+        if prop == "bold":
+            on = not bool(c.charFormat().property(_P_BOLD))
+            kind = self.kind(c.block())
+            if kind in _HEAD_KINDS:
+                return
+            fmt = QTextCharFormat()
+            fmt.setProperty(_P_BOLD, on)
+            fmt.setFontWeight(700 if on else 400)
+        else:
+            on = not c.charFormat().fontItalic()
+            fmt = QTextCharFormat()
+            fmt.setFontItalic(on)
+        if c.hasSelection():
+            c.mergeCharFormat(fmt)
+        else:
+            self.mergeCurrentCharFormat(fmt)
+
+    def event(self, e):                                                 # noqa: N802 (Qt name)
+        if e.type() == QEvent.ShortcutOverride and e.key() == Qt.Key_Escape:
+            e.accept()                                  # Esc ends the editing, never a shortcut of the window
+            return True
+        return super().event(e)
+
+    def keyPressEvent(self, e):                                         # noqa: N802 (Qt name)
+        key, mods = e.key(), e.modifiers()
+        if key == Qt.Key_Escape:
+            e.accept()
+            self.finished.emit()
+            return
+        if key in (Qt.Key_Return, Qt.Key_Enter) and not (mods & (Qt.ControlModifier | Qt.AltModifier)):
+            e.accept()
+            self._enter()
+            return
+        if e.matches(QKeySequence.Bold):
+            e.accept()
+            self._toggle_inline("bold")
+            return
+        if e.matches(QKeySequence.Italic):
+            e.accept()
+            self._toggle_inline("italic")
+            return
+        c = self.textCursor()
+        if (key == Qt.Key_Backspace and not c.hasSelection() and c.atBlockStart()
+                and self.kind(c.block()) in _LIST_KINDS and not (mods & (Qt.ControlModifier | Qt.AltModifier))):
+            e.accept()                                  # Backspace at an item's start: a paragraph again
+            c.beginEditBlock()
+            self._set_kind(c.block(), "para", c)
+            self.restyle_in(c)
+            c.endEditBlock()
+            return
+        joins = (c.hasSelection() and c.document().findBlock(c.selectionStart()).blockNumber()
+                 != c.document().findBlock(c.selectionEnd()).blockNumber()) \
+            or (key == Qt.Key_Backspace and c.atBlockStart()) or (key == Qt.Key_Delete and c.atBlockEnd())
+        if not joins:
+            super().keyPressEvent(e)
+            return
+        count = self.document().blockCount()
+        c.beginEditBlock()                              # two blocks become one: one undo step with its new look
+        super().keyPressEvent(e)
+        if self.document().blockCount() != count:
+            self.restyle(undoable=False)
+        c.endEditBlock()
+
+    def insertFromMimeData(self, source):                               # noqa: N802 (Qt name)
+        """A paste (or a drop) is plain text: one line in the block the cursor is in, each other line a block of the same
+        kind after it."""
+        text = source.text() if source is not None and source.hasText() else ""
+        if not text:
+            return
+        lines = text.replace("\r\n", "\n").replace("\r", "\n").replace(" ", "\n").replace(" ", "\n")
+        lines = lines.split("\n")
+        c = self.textCursor()
+        c.beginEditBlock()
+        if c.hasSelection():
+            c.removeSelectedText()
+        for k, line in enumerate(lines):
+            if k:
+                kind = self.kind(c.block())
+                self._new_block(c, {"head": "para", "subhead": "para", "quote": "para"}.get(kind, kind))
+            fmt = QTextCharFormat(c.charFormat())
+            fmt.clearProperty(_P_ROLE)
+            c.insertText(line.replace("\t", " "), fmt)
+        self.restyle_in(c)
+        c.endEditBlock()
+        self.setTextCursor(c)
+        self.ensureCursorVisible()
+
+    def canInsertFromMimeData(self, source):                           # noqa: N802 (Qt name)
+        return source is not None and source.hasText()
+
+    def mousePressEvent(self, e):                                       # noqa: N802 (Qt name)
+        if e.button() == Qt.LeftButton:
+            b = self._box_at(e.position())
+            if b is not None:
+                e.accept()
+                self.toggle_task(b)
+                return
+        super().mousePressEvent(e)
+
+    def wheelEvent(self, e):                                            # noqa: N802 (Qt name)
+        e.ignore()                                      # the page scrolls under the wheel, never the editor itself
+
+    def mouseMoveEvent(self, e):                                        # noqa: N802 (Qt name)
+        super().mouseMoveEvent(e)
+        if not e.buttons():
+            self.viewport().setCursor(Qt.PointingHandCursor if self._box_at(e.position()) is not None
+                                      else Qt.IBeamCursor)
+
+    def focusOutEvent(self, e):                                         # noqa: N802 (Qt name)
+        super().focusOutEvent(e)
+        if e.reason() not in (Qt.PopupFocusReason, Qt.ActiveWindowFocusReason):
+            self.left.emit()                            # (the view looks at where the cursor went)
+
+    # ── the parts drawn by hand: bullet dots, checkboxes, the owners' faces ──
+    def _face(self, block):
+        """The faces drawn before an action item that names a person, as a picture (None without one)."""
+        if not block.blockFormat().property(_P_FACE):
+            return None
+        runs = self._runs(block)
+        owner_text = " ".join("".join(r[0] for r in runs if r[3] == "owner").split())
+        if not owner_text:
+            return None
+        bf = block.blockFormat()
+        names = owner_names(bf.property(_P_OWNER) if owner_text == bf.property(_P_OWNER_SHOWN) else owner_text)
+        key = (tuple(names), self.me)
+        face = self._faces.get(key)
+        if face is None:
+            w = Faces(owner_faces(names, self.me), 22, me=self.me)       # (drawn once into a picture, in this look)
+            face = None
+            if w.width():
+                dpr = max(1.0, self.devicePixelRatioF())
+                face = QPixmap(int(math.ceil(w.width() * dpr)), int(math.ceil(w.height() * dpr)))
+                face.setDevicePixelRatio(dpr)
+                face.fill(Qt.transparent)
+                w.render(face, QPoint(0, 0), QRegion(), QWidget.RenderFlag.DrawChildren)    # (no background)
+            w.deleteLater()
+            self._faces[key] = face
+        return face
+
+    def paintEvent(self, e):                                            # noqa: N802 (Qt name)
+        super().paintEvent(e)
+        p = QPainter(self.viewport())
+        p.setRenderHint(QPainter.Antialiasing, True)
+        top, bottom = e.rect().top() - 40, e.rect().bottom() + 40
+        b = self.document().begin()
+        while b.isValid():
+            kind = self.kind(b)
+            if kind in _LIST_KINDS:
+                o = self._line_origin(b)
+                if top <= o.y() <= bottom:
+                    if kind == "bullet":
+                        # (where the reading look's dot is, against the words: its label sits 3 px lower there)
+                        p.drawPixmap(QPointF(o.x() - _BULLET_GUTTER, o.y() + NotesDoc.BULLET_TOP - 3),
+                                     dot_pixmap("text2", 5))
+                    else:
+                        self._paint_box(p, b)
+                        face = self._face(b)
+                        if face is not None:
+                            gutter = int(b.blockFormat().property(_P_FACE) or 0)
+                            p.drawPixmap(QPointF(o.x() - gutter, o.y()), face)
+            b = b.next()
+        p.end()
+
+    def _paint_box(self, p, block):
+        """The QSS's QCheckBox::indicator, drawn by hand: 18 px, a 1.5 px border, 5 px corners; ticked, blue with
+        assets/check.svg's white check in it."""
+        r = self.box_rect(block)
+        done = bool(block.blockFormat().property(_P_DONE))
+        p.setPen(QPen(theme.qcolor("blue" if done else "line2"), 1.5))
+        p.setBrush(theme.qcolor("blue" if done else "input"))
+        p.drawRoundedRect(r.adjusted(0.75, 0.75, -0.75, -0.75), 4.25, 4.25)
+        if done:
+            inner = r.adjusted(1.5, 1.5, -1.5, -1.5)
+            k = inner.width() / 24.0
+            pen = QPen(theme.qcolor("on-accent"), 4 * k)
+            pen.setCapStyle(Qt.RoundCap)
+            pen.setJoinStyle(Qt.RoundJoin)
+            p.setPen(pen)
+            p.setBrush(Qt.NoBrush)
+            points = ((20, 6), (9, 17), (4, 12))                  # (check.svg's polyline, in its 24 px box)
+            p.drawPolyline(QPolygonF([QPointF(inner.x() + x * k, inner.y() + y * k) for x, y in points]))
+
+
+class EditableTitle(ElidedTitle):
+    """The meeting's name at the top of its page: a click edits it right there (``clicked``, with the global point);
+    the I-beam cursor and a faint pen beside the name on hover say so."""
+
+    clicked = Signal(object)
+
+    def __init__(self, text="", role="title", parent=None):
+        super().__init__(text, role, parent)
+        self.setCursor(Qt.IBeamCursor)
+        self._hover = False
+
+    def enterEvent(self, e):                                            # noqa: N802 (Qt name)
+        super().enterEvent(e)
+        self._hover = True
+        self.update()
+
+    def leaveEvent(self, e):                                            # noqa: N802 (Qt name)
+        super().leaveEvent(e)
+        self._hover = False
+        self.update()
+
+    def mousePressEvent(self, e):                                       # noqa: N802 (Qt name)
+        if e.button() == Qt.LeftButton:
+            e.accept()
+            self.clicked.emit(e.globalPosition().toPoint())
+            return
+        super().mousePressEvent(e)
+
+    def paintEvent(self, e):                                            # noqa: N802 (Qt name)
+        super().paintEvent(e)
+        if not self._hover or not self.text():
+            return
+        r = self.contentsRect()
+        x = r.left() + self.fontMetrics().horizontalAdvance(self.text()) + 10
+        if x + 16 > r.right():
+            return                                      # (a name that fills the line: the cursor says it is enough)
+        p = QPainter(self)
+        p.drawPixmap(QPointF(x, r.top() + (r.height() - 16) / 2.0), icons.pixmap("pen", 16, "faint"))
+        p.end()
+
+
+class TitleField(QLineEdit):
+    """The meeting's name being edited (in the title's own font, where the title was): Esc gives up (``cancelled``)."""
+
+    cancelled = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setProperty("gusan", "titleEdit")
+        self.setFrame(False)
+        self.setAccessibleName("Meeting name")
+        self.setMaxLength(200)
+        self.setTextMargins(-2, 0, 0, 0)                # (QLineEdit's own 2 px: the name stays where it was)
+
+    def event(self, e):                                                 # noqa: N802 (Qt name)
+        if e.type() == QEvent.ShortcutOverride and e.key() == Qt.Key_Escape:
+            e.accept()
+            return True
+        return super().event(e)
+
+    def keyPressEvent(self, e):                                         # noqa: N802 (Qt name)
+        if e.key() == Qt.Key_Escape:
+            e.accept()
+            self.cancelled.emit()
+            return
+        super().keyPressEvent(e)
+
+
 class NotesView(QWidget):
-    """One saved meeting: Notes / Transcript / My notes, Copy, Export, Continue
-    recording (Pro), and ⋯ (Rewrite notes, Rename, Show in folder, Delete)."""
+    """One saved meeting: AI notes / Transcript / My notes, Copy, Export, Continue
+    recording (Pro), and ⋯ (Rewrite notes, Rename, Show in folder, Delete).
+
+    The AI notes are edited where they are read: a click in them shows a NotesEditor in their place (begin_edit),
+    what is typed is saved on its own (like My notes: a short timer, notes.md written on the worker), and Esc, a click
+    outside the notes card, another tab or another meeting ends it (end_edit) - saved first. The title is edited in
+    place too (a click on it)."""
 
     _notion_settings = Signal(dict)     # settings a Notion send changed (from its worker thread)
 
@@ -1697,6 +2730,17 @@ class NotesView(QWidget):
         self._notes_save.setSingleShot(True)
         self._notes_save.setInterval(800)
         self._notes_save.timeout.connect(self._save_my_notes)
+        self._editing = False           # the AI notes are being edited (NotesEditor shown in their place)
+        self._edit_folder = None
+        self._ai_last = ""              # the notes as last written while editing (nothing new: nothing written)
+        self._ai_save = QTimer(self)
+        self._ai_save.setSingleShot(True)
+        self._ai_save.setInterval(800)
+        self._ai_save.timeout.connect(self._save_ai_notes)
+        self._ai_inflight = None        # threading.Event of the last edit handed to a worker (set once it is on disk)
+        self._title_editing = False
+        self._title_folder = None
+        self._title_before = ""
         self._flash = QTimer(self)
         self._flash.setSingleShot(True)
         self._flash.setInterval(FLASH_MS)
@@ -1736,6 +2780,7 @@ class NotesView(QWidget):
         body.setSpacing(24)
         self._body = body
         self._narrow = False            # the side column sits below the notes (see resizeEvent)
+        self._copy_short = False        # Copy says just "Copy" while a long flash needs the room (_room_for_flash)
         self.article = white_card(16, "card", self)
         self.article.setAccessibleName("Meeting notes")
         self.article.setMinimumWidth(380)
@@ -1754,8 +2799,23 @@ class NotesView(QWidget):
         self.notes_scroll.viewport().setAutoFillBackground(False)
         self.doc = NotesDoc()
         self.doc.task_toggled.connect(self._on_task)
+        self.doc.edit_requested.connect(self.begin_edit)
+        self.notes_edit = NotesEditor()
+        self.doc.set_editor(self.notes_edit)
+        self.notes_edit.textChanged.connect(self._on_ai_edit)
+        self.notes_edit.finished.connect(self.end_edit)
+        self.notes_edit.left.connect(self._edit_left)
+        self.notes_edit.cursorPositionChanged.connect(self._keep_cursor_in_view)
         self.notes_scroll.setWidget(self.doc)
         self.stack.addWidget(self.notes_scroll)
+        # "Editing · saved": a quiet line in the card's top right corner while the notes are edited (over the card,
+        # so nothing under it moves)
+        self.edit_hint = tlabel("Editing", 12, 400, "muted", parent=self.article)
+        self.edit_hint.setProperty("gusan", "editHint")
+        self.edit_hint.setTextFormat(Qt.PlainText)
+        self.edit_hint.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.edit_hint.hide()
+        self.article.installEventFilter(self)
         self.transcript = QTextBrowser(self.stack)
         self.transcript.setProperty("gusan", "bare")
         self.transcript.setAccessibleName("Transcript")
@@ -1811,7 +2871,7 @@ class NotesView(QWidget):
     def _fit_columns(self, force=False):
         """Wide: the notes, and the chat with People and the recording beside them. Narrow (the 960 px window
         and below): the notes on top and the column below them - and the toolbar's two longest buttons shorten,
-        so it fits the viewport (it needed 817 px)."""
+        so it fits the viewport (it needs 849 px wide)."""
         w = self.width()
         narrow = w < NARROW_W or (self._narrow and w < WIDE_W)
         if narrow == self._narrow and not force:
@@ -1830,11 +2890,36 @@ class NotesView(QWidget):
         else:
             self.chat.setMinimumHeight(CHAT_H)
             self.chat.setMaximumHeight(16777215)
-        self.copy_btn.setText(self._copy_label())
+        self._bar.setSpacing(4 if narrow else 8)           # (the narrowest window: every pixel of the toolbar counts)
+        self._sync_copy()
         self.continue_btn.setText("Continue" if narrow else "Continue recording")
 
+    COPY_LABELS = ("Copy AI notes", "Copy transcript", "Copy my notes")     # the toolbar's Copy, by the tab shown
+
+    def _shown_tab(self):
+        stack = getattr(self, "stack", None)
+        i = stack.currentIndex() if stack is not None else 0
+        return i if 0 <= i < len(self.COPY_LABELS) else 0
+
     def _copy_label(self):
-        return "Copy" if self._narrow else "Copy notes"
+        return "Copy" if (self._narrow or self._copy_short) else self.COPY_LABELS[self._shown_tab()]
+
+    def _sync_copy(self, keep_copied=True):
+        """The toolbar's Copy copies what the tab shows - the notes, the transcript or my notes - and says so; it is
+        off while that tab has nothing to copy. ("Copied" stays up for its moment, but not on another tab.)"""
+        i = self._shown_tab()
+        if not (keep_copied and self._flash.isActive() and self.copy_btn.text() == "Copied"):
+            self.copy_btn.setText(self._copy_label())
+        self.copy_btn.setAccessibleName(self.COPY_LABELS[i])
+        self.copy_btn.setToolTip(self.COPY_LABELS[i] if (self._narrow or self._copy_short) else "")
+        d = self.data or {}
+        if i == 1:
+            has = bool((d.get("transcript") or "").strip())
+        elif i == 2:
+            has = bool(self.my_notes.toPlainText().strip())
+        else:
+            has = bool(getattr(self, "_has_notes", False))
+        self.copy_btn.setEnabled(has)
 
     def show_chat(self):
         """Scroll the page to the questions about this meeting and put the cursor in the box (the narrow layout,
@@ -1877,9 +2962,18 @@ class NotesView(QWidget):
         lay.addLayout(top)
         # A long name (a calendar invite's) shows its beginning and ends in "…" - the whole name in the tooltip -
         # instead of widening the page past the window (the toolbar's right end went with it).
-        self.title_label = ElidedTitle("", "title", w)      # (plain text: a calendar invite's title is never markup)
+        self.title_label = EditableTitle("", "title", w)    # (plain text: a calendar invite's title is never markup)
         self.title_label.setFixedHeight(34)
+        self.title_label.clicked.connect(self.begin_title_edit)
         lay.addWidget(self.title_label)
+        # A click on the name edits it right there, in its own font: Enter or leaving the field saves, Esc gives up.
+        self.title_edit = TitleField(w)
+        self.title_edit.setFont(self.title_label.font())
+        self.title_edit.setFixedHeight(34)
+        self.title_edit.hide()
+        self.title_edit.editingFinished.connect(self._commit_title)
+        self.title_edit.cancelled.connect(self._end_title_edit)
+        lay.addWidget(self.title_edit)
         self._meta = QHBoxLayout()
         self._meta.setSpacing(8)
         lay.addLayout(self._meta)
@@ -1890,7 +2984,8 @@ class NotesView(QWidget):
         bar = QHBoxLayout()
         bar.setContentsMargins(32, 0, 32, 16)
         bar.setSpacing(8)
-        self.tabs = Segmented(["Notes", "Transcript", "My notes"], 0, "Meeting view", parent=self)
+        self._bar = bar
+        self.tabs = Segmented(["AI notes", "Transcript", "My notes"], 0, "Meeting view", parent=self)
         self.tabs.changed.connect(self.stack_index)
         bar.addWidget(self.tabs, 0, Qt.AlignVCenter)
         # The conversation in the caption language (meeting_translation.py): Original | that language, on the
@@ -1909,8 +3004,8 @@ class NotesView(QWidget):
         self.flash_label.setMinimumWidth(FLASH_MIN_W)
         self.flash_label.hide()
         bar.addWidget(self.flash_label, 1000, Qt.AlignVCenter)
-        self.copy_btn = Button("Copy notes", "primary", "m", icon="copy", parent=self)
-        self.copy_btn.clicked.connect(self.copy_notes)
+        self.copy_btn = Button("Copy AI notes", "primary", "m", icon="copy", parent=self)
+        self.copy_btn.clicked.connect(self.copy_shown)
         bar.addWidget(self.copy_btn)
         chev = QLabel(self)
         chev.setPixmap(icons.pixmap("chev_d", 15, "muted"))
@@ -1969,6 +3064,14 @@ class NotesView(QWidget):
         and the scroll position stay where they are."""
         pending = self._take_pending_notes()
         same = str(folder) == self.folder
+        # The AI notes being edited: what was typed is written first, on the same worker, before the meeting is read
+        # again. Read again while it is open (its speaker names arrived) the editing goes on; anything else ends it.
+        pending_ai = self._take_pending_ai()
+        if self._editing and not (same and keep_view):
+            self._stop_edit(rerender=False)
+        if self._title_editing and not same:
+            self._commit_title()
+        inflight = self._ai_inflight
         if not same:
             self.audio_player.stop(release=True)     # another meeting: let go of this recording
             try:
@@ -1998,6 +3101,13 @@ class NotesView(QWidget):
                     meeting_store.save_my_notes(*pending)
                 except Exception:
                     logger.warning("Saving My notes failed", exc_info=True)
+            if pending_ai is not None:
+                try:
+                    pending_ai()
+                except Exception:
+                    logger.warning("Saving the edited notes failed", exc_info=True)
+            if inflight is not None:
+                inflight.wait(3.0)                  # (an edit saved a moment ago on another worker lands first)
             return read_meeting(folder)
         self._bg.run(work, lambda res, err, t=token: self._apply(t, res, err))
 
@@ -2043,6 +3153,8 @@ class NotesView(QWidget):
         reader keeps the place."""
         if self.data.get("folder"):
             self.render_keeping_view()
+        if self._editing:
+            self.notes_edit.restyle()               # (the notes being edited carry their colours too)
 
     def render_keeping_view(self):
         """render() for a change that is not a new meeting (a banner came or went):
@@ -2120,6 +3232,11 @@ class NotesView(QWidget):
         if notes.strip() and not parse_notes(notes, sections=True):
             notes = ""              # nothing but empty sections ("None."): shown like no notes, the transcript is still here
         busy = self.page.is_active_folder(self.folder)
+        # The AI notes can be edited when there are some and nothing is writing them. Being edited while they are
+        # being written again (or are gone): what was typed is saved first, then the page shows what comes.
+        editable = bool(notes.strip()) and not busy and self._is_folder(d.get("folder") or "")
+        if self._editing and not (editable and self._is_folder(self._edit_folder)):
+            self._stop_edit(rerender=False)
         banner = None
         has_transcript = bool((d.get("transcript") or "").strip())
         if busy:
@@ -2159,7 +3276,8 @@ class NotesView(QWidget):
             blocks = [("head", "Transcript")] + [("html", transcript_row_html(row, text2, shown))
                                                  for row in transcript_rows(d["transcript"], labels)[:400]]
         self.doc.render(notes, banner=banner, notices=notices, blocks=blocks,
-                        written_by=written_by_row(meta.get("notes_engine_label")) if notes.strip() else None)
+                        written_by=written_by_row(meta.get("notes_engine_label")) if notes.strip() else None,
+                        editable=editable and blocks is None, editing=self._editing)
         for task in self.doc.tasks:
             task.box.setEnabled(not busy)       # the notes are being rewritten: nothing to tick yet
         self.sync_translation()                     # (draws the transcript: as spoken, or in the caption language)
@@ -2174,7 +3292,8 @@ class NotesView(QWidget):
         audio = d.get("parts") or []
         self.audio_card.setVisible(bool(audio))
         self.audio_player.set_parts(audio, d.get("duration_sec") or 0)     # the same parts: keeps playing
-        self.copy_btn.setEnabled(bool(notes.strip()))
+        self._has_notes = bool(notes.strip())
+        self._sync_copy()
         self.sync_actions()
         try:
             self.chat.bind(self.folder, d, busy, self._transcript_final(busy))
@@ -2294,6 +3413,8 @@ class NotesView(QWidget):
         busy_here = self.page.is_active_folder(self.folder)
         s = self.page.session()
         session_busy = bool(s is not None and getattr(s, "is_busy", False))
+        if self._editing and busy_here:
+            self._stop_edit()                       # the notes are being written again: what was typed is saved first
         self.continue_btn.setEnabled(not session_busy)
         has_transcript = bool((d.get("transcript") or "").strip())
         self.act_rewrite.setEnabled(has_transcript and not session_busy)
@@ -2305,10 +3426,13 @@ class NotesView(QWidget):
             self.audio_player.pause()
 
     def stack_index(self, i):
+        if i != 0 and self._editing:
+            self.end_edit()                         # another tab: the notes being edited are saved and read again
         self.stack.setCurrentIndex(i)
         if self.tabs.index() != i:
             self.tabs.set_index(i)
         self._place_tr_switch()
+        self._sync_copy(keep_copied=False)
 
     # ── the conversation in the caption language ──
     def sync_translation(self):
@@ -2381,6 +3505,21 @@ class NotesView(QWidget):
         set_tone(self.flash_label, tone)
         self.flash_label.show()
         self._flash.start(ms or FLASH_MS)
+        self._room_for_flash()
+
+    def _room_for_flash(self):
+        """A long sentence (a Notion error) beside the whole "Copy AI notes" would need a third line: Copy says just "Copy"
+        while it is up (its tooltip still says what it copies), so the toolbar row never grows."""
+        if self._copy_short or self._narrow or not self.isVisible():
+            return
+        lb = self.flash_label
+        try:
+            self.layout().activate()
+            if lb.heightForWidth(lb.width()) > self.copy_btn.height():
+                self._copy_short = True
+                self._sync_copy()
+        except RuntimeError:
+            pass
 
     def note(self, text, tone="ok", ms=None):
         """A short line at the top right of the page (plain text, one line, never wider than the room it
@@ -2397,28 +3536,57 @@ class NotesView(QWidget):
 
     def _end_flash(self):
         self.flash_label.hide()
+        self._copy_short = False
         self.copy_btn.setText(self._copy_label())
+        self.copy_btn.setToolTip(self.COPY_LABELS[self._shown_tab()] if self._narrow else "")
         self._flash.setInterval(FLASH_MS)       # the next "Copied" is short again
 
     def copy_notes(self):
         # D9: HTML (Word, Outlook, Gmail, Docs, Notion, Slack, Teams get real
         # headings, lists and bold) + nice plain text ("☐ Fix drift (David · by Wed)").
+        self._flush_ai()                            # (the notes as they are being edited)
         notes = (self.data.get("notes") or "").strip()
         if not notes:
             return
         ok = bool(rich_clipboard.copy_rich(rich_text.clean_notes(notes)))
+        self._copied(ok, "notes", "Couldn't copy the notes.")
+
+    def copy_transcript(self):
+        """The Transcript tab's Copy: what the tab shows (as spoken, or in the caption language when the switch says
+        so), the speakers' names bold where the paste takes formatting."""
+        labels, shown = self.speaker_view()
+        translated = self._tr["lines"] if self.shows_translation() else None
+        plain, html = transcript_clip((self.data or {}).get("transcript") or "", translated, labels, shown)
+        if not plain:
+            return
+        self._copied(bool(rich_clipboard.set_rich(plain, html)), "transcript", "Couldn't copy the transcript.")
+
+    def copy_my_notes(self):
+        text = self.my_notes.toPlainText().strip()
+        if not text:
+            return
+        html = "".join("<p>%s</p>" % html_mod.escape(p).replace("\n", "<br>") for p in text.split("\n\n"))
+        self._copied(bool(rich_clipboard.set_rich(text, html)), "my_notes", "Couldn't copy your notes.")
+
+    def copy_shown(self):
+        """The toolbar's Copy: the tab shown's text."""
+        (self.copy_notes, self.copy_transcript, self.copy_my_notes)[self._shown_tab()]()
+
+    def _copied(self, ok, what, failed):
         if ok:
             self.copy_btn.setText("Copied")
             self._flash.start(FLASH_MS)
         else:
-            self.flash("Couldn't copy the notes.", "red")
-        self.page.track("meeting_exported", {"target": "clipboard", "ok": ok})
+            self.flash(failed, "red")
+        self.page.track("meeting_exported", {"target": "clipboard", "ok": ok, "what": what})
 
     def _show_export(self):
         theme.set_prop(self.export_btn, "open", True)
         self.export_menu.popup(self.export_btn.mapToGlobal(self.export_btn.rect().bottomLeft()))
 
     def export(self, kind):
+        if kind != "notion":
+            self._flush_ai()                        # (the notes as they are being edited; Notion saves them itself)
         d = self.data or {}
         if not self.folder:
             return
@@ -2511,8 +3679,14 @@ class NotesView(QWidget):
             return
         folder, mode = self.folder, notion_export.connection_mode(cfg) or "own"
         self.flash("Sending to Notion…", "muted")
+        pending_ai = self._take_pending_ai()        # the notes being edited: on disk before they are read for Notion
+        inflight = self._ai_inflight
 
         def work():
+            if pending_ai is not None:
+                pending_ai()
+            if inflight is not None:
+                inflight.wait(3.0)                  # (an edit saved a moment ago on another worker)
             import notion_sync
             # persist runs on this worker: the signal hops to the GUI thread
             return notion_sync.send_meeting(folder, dict(cfg), auto=False, persist=self._notion_settings.emit)
@@ -2564,6 +3738,11 @@ class NotesView(QWidget):
     def rewrite_notes(self):
         if not self.folder:
             return
+        if self._editing:
+            self.end_edit()                         # what was typed is saved first
+        if self.notes_edited() and not mini_prompt.confirm(
+                self, "Replace your edits?", "New notes replace the changes you made to these.", "Rewrite", "Cancel"):
+            return
         s = self.page.session(create=True)
         if s is None:
             self.flash("Notes can't be written right now.", "red")
@@ -2587,8 +3766,11 @@ class NotesView(QWidget):
             return
         self.apply_rename(text)
 
-    def apply_rename(self, text):
-        folder = self.folder
+    def apply_rename(self, text, folder=None):
+        """Save ``text`` as the meeting's name (``folder``: the meeting it was typed for; the one shown by default)."""
+        folder = folder or self.folder
+        if not folder:
+            return
 
         def work():
             import meeting_store
@@ -2596,15 +3778,60 @@ class NotesView(QWidget):
 
         def done(ok, err):
             if ok and err is None:
-                self.data["title"] = " ".join(str(text or "").split()) or "Untitled Meeting"
-                self.data["display_title"] = meeting_titles.display_title(
-                    {"title": self.data["title"], "attendees_list": self.data.get("people") or [],
-                     "source": (self.data.get("meta") or {}).get("source")}, me=self.page.me())
-                self.title_label.setText(self.data["display_title"])
+                if self._is_folder(folder):
+                    self.data["title"] = " ".join(str(text or "").split()) or "Untitled Meeting"
+                    self.data["display_title"] = meeting_titles.display_title(
+                        {"title": self.data["title"], "attendees_list": self.data.get("people") or [],
+                         "source": (self.data.get("meta") or {}).get("source")}, me=self.page.me())
+                    self.title_label.setText(self.data["display_title"])
                 self.page.list_changed()
             else:
                 self.flash("Couldn't rename this meeting.", "red")
+                if self._is_folder(folder) and not self._title_editing:
+                    self.title_label.setText((self.data or {}).get("display_title") or self.title_label.text())
         self._bg.run(work, done)
+
+    # ── the title, edited in place ──
+    def begin_title_edit(self, gpos=None):
+        """A click on the meeting's name: an edit field in its place, same font, the cursor where the click was."""
+        if not self.folder or self._title_editing:
+            return
+        self._title_editing = True
+        self._title_folder = self.folder
+        self._title_before = self.title_label.text()
+        e = self.title_edit
+        e.setText(self._title_before)
+        e.setGeometry(self.title_label.geometry())
+        self.title_label.hide()
+        e.show()
+        e.setFocus(Qt.MouseFocusReason)
+        if gpos is not None:
+            e.setCursorPosition(0)                  # (the name is shown from its first letter)
+            e.setCursorPosition(e.cursorPositionAt(e.mapFromGlobal(gpos)))
+        else:
+            e.selectAll()
+
+    def _commit_title(self):
+        """Enter, or the field left: a new name is saved (apply_rename); the same name or none, nothing."""
+        if not self._title_editing:
+            return
+        text = " ".join(self.title_edit.text().split())
+        folder, before = self._title_folder, " ".join(self._title_before.split())
+        self._end_title_edit()
+        if not text or text == before or not folder:
+            return
+        if self._is_folder(folder):
+            self.title_label.setText(text)          # (at once; apply_rename says the list's name for it)
+        self.apply_rename(text, folder)
+
+    def _end_title_edit(self):
+        if not self._title_editing:
+            return
+        self._title_editing = False                 # (first: letting go of the focus finishes the field again)
+        if self.title_edit.hasFocus():
+            self.title_edit.clearFocus()            # (not handed to the next control, as hiding it would)
+        self.title_edit.hide()
+        self.title_label.show()
 
     def show_in_folder(self):
         if self.folder:
@@ -2684,13 +3911,215 @@ class NotesView(QWidget):
     def _on_task(self, line_index, done):
         if not self.folder:
             return
+        edited = self.notes_edited()                # (notes the person edited stay theirs with a box ticked)
         notes = toggle_task_line(self.data.get("notes") or "", line_index, done)
         self.data["notes"] = notes
-        path = os.path.join(self.folder, "notes.md")
+        folder, path = self.folder, os.path.join(self.folder, "notes.md")
         version = next_version()
-        self._bg.run(lambda: write_latest(path, notes, version), None)
+        mark = _notes_hash(notes) if edited else None
+        if mark:
+            self.data.setdefault("meta", {})["notes_edited"] = mark
+
+        def work():
+            if write_latest(path, notes, version):
+                import meeting_store
+                if not (mark and meeting_store.update_meta(folder, notes_edited=mark) is not None):
+                    meeting_store.changed(folder)   # (the cloud copy for AI assistants follows)
+            return True
+        self._bg.run(work, None)
+
+    # ── the AI notes, edited in place ──
+    def notes_edited(self):
+        """The notes shown are ones the person changed (meta ``notes_edited`` is their fingerprint), not the ones
+        Gusan wrote."""
+        d = self.data or {}
+        mark = (d.get("meta") or {}).get("notes_edited")
+        return bool(mark) and mark == _notes_hash(d.get("notes") or "")
+
+    def is_editing(self):
+        return self._editing
+
+    def _can_edit(self):
+        d = self.data or {}
+        return (bool(self.folder) and self._is_folder(d.get("folder") or "") and self._shown_tab() == 0
+                and bool(self.doc.editable) and bool((d.get("notes") or "").strip())
+                and not self.page.is_active_folder(self.folder))
+
+    def begin_edit(self, index=0, widget=None, gpos=None):
+        """Edit the AI notes right where they are: the editor takes the notes' place, in their look, with the cursor
+        where the click was (``index``: the block clicked, ``widget``: what in it, ``gpos``: the global point)."""
+        if self._editing or not self._can_edit():
+            return False
+        doc, ed = self.doc, self.notes_edit
+        blocks = list(doc.blocks)
+        text_widget = None
+        at_end = False
+        if 0 <= index < len(blocks):
+            top, text, _kind = blocks[index]
+            if widget is not None and text is not None and widget is text:
+                text_widget = text
+            elif isinstance(top, ActionItem) and widget is top.due_label:
+                at_end = True
+        anchor = text_widget or (blocks[index][0] if 0 <= index < len(blocks) else None)
+        before_y = anchor.mapTo(doc.body, QPoint(0, 0)).y() if anchor is not None else None
+        width = doc.body.width()
+        self._edit_loading = True
+        try:
+            ed.load(self.data.get("notes") or "", me=self.page.me())
+            ed.document().setTextWidth(max(1, width))
+            ed.fit()
+        finally:
+            self._edit_loading = False
+        self._editing = True
+        self._edit_folder = self.folder
+        self._ai_last = ed.to_markdown()
+        doc.body.hide()
+        ed.setGeometry(doc.body.geometry().x(), doc.body.geometry().y(), width, ed.height())
+        ed.show()
+        rel = text_widget.mapFromGlobal(gpos) if (text_widget is not None and gpos is not None) else None
+        ed.place(index, rel=QPointF(rel) if rel is not None else None, at_end=at_end)
+        ed.setFocus(Qt.MouseFocusReason)
+        QApplication.instance().installEventFilter(self)
+        self._hint("Editing")
+        if before_y is not None and 0 <= index < len(blocks):
+            # the line clicked stays where it was on the screen (the two looks match, but not to the pixel)
+            delta = ed.block_top(index) - (before_y + (4 if blocks[index][2] == "task" and text_widget is None else 0))
+            if delta:
+                bar = self.notes_scroll.verticalScrollBar()
+                QTimer.singleShot(0, lambda v=bar.value() + delta: bar.setValue(v))
+        return True
+
+    def end_edit(self):
+        """Esc, a click outside the notes card, another tab: the notes are saved and read again."""
+        self._stop_edit()
+
+    def _stop_edit(self, rerender=True):
+        if not self._editing:
+            return
+        job = self._take_pending_ai()
+        self._editing = False
+        self._edit_folder = None
+        app = QApplication.instance()
+        if app is not None:
+            app.removeEventFilter(self)
+        self.edit_hint.hide()
+        if self.notes_edit.hasFocus():
+            self.notes_edit.clearFocus()            # (not handed to the next control, as hiding it would)
+        self.notes_edit.hide()
+        if job is not None:
+            self._bg.run(job, None)
+        if rerender:
+            self.render_keeping_view()
+
+    def _edit_left(self):
+        """The editor lost the cursor (Tab, a click elsewhere): editing ends unless it went somewhere in the notes card
+        (looked at once the focus has settled)."""
+        def check():
+            if not self._editing:
+                return
+            fw = QApplication.focusWidget()
+            if fw is self.notes_edit or (fw is not None and self.article.isAncestorOf(fw)):
+                return
+            if fw is None or fw.window() is self.window():
+                self.end_edit()
+        QTimer.singleShot(0, check)
+
+    def _on_ai_edit(self):
+        if not self._editing or getattr(self, "_edit_loading", False):
+            return
+        self._hint("Editing")
+        self._ai_save.start()
+
+    def _take_pending_ai(self):
+        """The AI notes typed since the last save, as a job that writes them (for a worker), or None. The page has
+        them at once (Copy, Export, the chat read ``data``)."""
+        self._ai_save.stop()
+        if not self._editing or not self._edit_folder:
+            return None
+        md = self.notes_edit.to_markdown()
+        if md == self._ai_last:
+            return None
+        self._ai_last = md
+        folder = self._edit_folder
+        mark = _notes_hash(md)
+        if self._is_folder(folder):
+            self.data["notes"] = md
+            self.data.setdefault("meta", {})["notes_edited"] = mark
+            self._has_notes = bool(md.strip())
+            self._sync_copy()
+        path = os.path.join(folder, "notes.md")
+        version = next_version()
+        done = threading.Event()
+        self._ai_inflight = done
+
+        def job():
+            try:
+                if write_latest(path, md, version):
+                    import meeting_store
+                    # (meta.json written through meeting_store also tells the cloud copy for AI assistants)
+                    if meeting_store.update_meta(folder, notes_edited=mark) is None:
+                        meeting_store.changed(folder)
+                return True
+            finally:
+                done.set()
+        return job
+
+    def _save_ai_notes(self):
+        job = self._take_pending_ai()
+        if job is not None:
+            self._bg.run(job, lambda _r, err: self._hint("Editing · saved" if err is None else "Editing · not saved"))
+        else:
+            self._hint("Editing · saved")
+
+    def _flush_ai(self):
+        """Save what is being typed now (Copy and Export read the notes the page has)."""
+        job = self._take_pending_ai()
+        if job is not None:
+            self._bg.run(job, None)
+
+    def _hint(self, text):
+        if not self._editing:
+            self.edit_hint.hide()
+            return
+        self.edit_hint.setText(text)
+        self.edit_hint.adjustSize()
+        self._place_hint()
+        self.edit_hint.show()
+        self.edit_hint.raise_()
+
+    def _place_hint(self):
+        h = self.edit_hint
+        h.move(max(0, self.article.width() - h.width() - 14), 7)
+
+    def _keep_cursor_in_view(self):
+        """Typing at the bottom of a long note: the page scrolls with the cursor (the editor itself never scrolls)."""
+        if not self._editing:
+            return
+
+        def show():
+            try:
+                if not self._editing:
+                    return
+                r = self.notes_edit.cursorRect()
+                p = self.notes_edit.viewport().mapTo(self.doc, r.center())
+                self.notes_scroll.ensureVisible(p.x(), p.y(), 0, r.height() + 12)
+            except RuntimeError:
+                pass
+        QTimer.singleShot(0, show)
+
+    def eventFilter(self, obj, ev):                                    # noqa: N802 (Qt name)
+        t = ev.type()
+        if obj is self.article and t == QEvent.Resize:
+            self._place_hint()
+        elif (self._editing and t == QEvent.MouseButtonPress and isinstance(obj, QWidget)
+              and obj.window() is self.window() and obj is not self.article
+              and not self.article.isAncestorOf(obj)):
+            self.end_edit()                         # a click outside the notes card (a menu or another window: not)
+        return False
 
     def _on_my_notes(self):
+        if self._shown_tab() == 2:
+            self._sync_copy()                       # (Copy my notes turns on with the first letter)
         if self._loading or not self.folder:
             return
         self.data["my_notes"] = self.my_notes.toPlainText()
@@ -2711,6 +4140,14 @@ class NotesView(QWidget):
         if self._notes_save.isActive():
             self._notes_save.stop()
             self._save_my_notes()
+        if self._editing:
+            # Minimized: what was typed is saved, the editing goes on. Leaving the page or closing the window: it ends.
+            if e.spontaneous():
+                self._flush_ai()
+            else:
+                self._stop_edit()
+        if self._title_editing and not e.spontaneous():
+            self._commit_title()
         if not e.spontaneous():
             # Leaving the page or closing the window to the tray stops the
             # sound and lets go of the file (Settings › Delete all meetings).
@@ -2812,6 +4249,30 @@ def transcript_html(text, translated=None, labels=None, shown=None):
     if not rows:
         rows.append("<p style='color:%s'>No transcript for this meeting.</p>" % muted)
     return "<div>%s</div>" % "".join(rows)
+
+
+def transcript_clip(text, translated=None, labels=None, shown=None):
+    """The transcript as the Transcript tab's Copy puts it on the clipboard: (plain, html). Plain: paragraphs a
+    blank line apart, "Anna: ..." where a turn starts; HTML: the same with the name bold. ``translated`` /
+    ``labels`` / ``shown`` as in transcript_html, but the user is their first name without "(You)" (it is pasted
+    for others to read)."""
+    plain, html = [], []
+    for label, body, marker in transcript_rows(text, labels):
+        if translated and not marker:
+            body = translated.get(body) or body
+        if marker:
+            plain.append(body)
+            html.append("<p><i>%s</i></p>" % html_mod.escape(body))
+        elif label:
+            name = (shown or {}).get(label) or label
+            if name.endswith(" (You)"):
+                name = name[:-len(" (You)")]
+            plain.append("%s: %s" % (name, body))
+            html.append("<p><b>%s</b>: %s</p>" % (html_mod.escape(name), html_mod.escape(body)))
+        else:
+            plain.append(body)
+            html.append("<p>%s</p>" % html_mod.escape(body))
+    return "\n\n".join(plain), "".join(html)
 
 
 def word_paragraphs(notes, transcript="", labels=None):

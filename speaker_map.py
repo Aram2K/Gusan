@@ -18,6 +18,9 @@ meta.json keeps the names: ``speaker_names`` {id: name} and ``speaker_name_by`` 
                  one other person in the meeting and exactly one voice found). Shown as automatic, editable.
   * "calendar" - kept for a name an invite gives; no step sets it yet (names are never invented).
   * "auto"     - a name an older transcript already carried, found when it was read (see "Reading").
+  * "heard"    - said in the meeting itself ("I'm Thomas", or "Thomas, what do you think?" and Thomas answers), found by
+                 cloud_speakers after a Gusan Cloud meeting and kept only with a quote the transcript has (2.1.12).
+                 Shown as automatic, editable.
 
 An id without a name shows its canonical label. transcript.txt is written FROM the ids and the names: every speaker step
 makes its blocks with the canonical labels (meeting_speakers: ``Outcome.canonical``) and they are relabelled with the
@@ -43,7 +46,8 @@ logger = logging.getLogger("transcribe")
 
 YOU, THEM, UNKNOWN = "you", "them", "s?"
 BY_USER, BY_SCREEN, BY_CALENDAR, BY_AUTO = "user", "screen", "calendar", "auto"
-BYS = (BY_USER, BY_SCREEN, BY_CALENDAR, BY_AUTO)
+BY_HEARD = "heard"              # said in the meeting itself: "I'm Thomas" (cloud_speakers' names, 2.1.12)
+BYS = (BY_USER, BY_SCREEN, BY_CALENDAR, BY_AUTO, BY_HEARD)
 NAMES_KEY, BY_KEY = "speaker_names", "speaker_name_by"
 # A person set a name since the notes were written: the page offers "Update notes with these names" (the notes writer
 # clears it when it has written them again).
@@ -310,7 +314,7 @@ def relabel_canonical(text, labels):
     return SpeakerMap(canonical_only=True).parse(text).relabel(text, labels)
 
 
-def decide(meta, sids, auto=None, one_voice=False):
+def decide(meta, sids, auto=None, one_voice=False, by=BY_SCREEN):
     """The names a meeting has once a speaker step produced the ids ``sids`` - {id: (name, by)} - from the names it
     already has (meta) and the step's own ``auto`` names ({id: name}: the one-name rule's, "screen").
 
@@ -329,7 +333,7 @@ def decide(meta, sids, auto=None, one_voice=False):
         if old and old[1] == BY_USER:
             continue
         if auto.get(sid):
-            out[sid] = (auto[sid], BY_SCREEN)
+            out[sid] = (auto[sid], by if by in BYS and by != BY_USER else BY_SCREEN)
         elif old:
             out.pop(sid, None)
     them = have.get(THEM)

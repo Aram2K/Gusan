@@ -286,6 +286,9 @@ TITLE_STOPPING = "Stopping…"
 TITLE_DOWNLOAD = "Getting the speaker model…"
 TITLE_DOWNLOAD_PERCENT = "Getting the speaker model · %d%%"
 TEXT_DOWNLOAD = "It is downloaded once."
+TEXT_SENDING = "Sending the recording to Gusan Cloud."
+TEXT_CLOUD = "Gusan Cloud is telling the speakers apart."
+TEXT_NAMES = "Finding the speakers' names."
 TITLE_UNTOLD = "Speakers aren't told apart yet"
 TEXT_UNTOLD = "The people on the call show as “Them”."
 NOTES_READY = "The notes are ready."
@@ -340,6 +343,13 @@ def working_lines(snap):
         if frac is None:
             return TITLE_DOWNLOAD, line, -1
         return TITLE_DOWNLOAD_PERCENT % int(frac * 100), line, frac
+    stage = snap.get("stage")
+    if stage in ("sending", "cloud", "names"):
+        # Gusan Cloud's pass (cloud_speakers): what it is doing; the bar fills while the sound goes up
+        line = "%s %s" % (NOTES_READY, {"sending": TEXT_SENDING, "cloud": TEXT_CLOUD, "names": TEXT_NAMES}[stage])
+        if stage == "sending" and frac is not None:
+            return TITLE_PERCENT % int(frac * 100), line, frac
+        return TITLE_WORKING, line, -1
     if frac is None:
         return TITLE_WORKING, "%s Getting ready." % NOTES_READY, -1
     line = "%s %s" % (NOTES_READY, THEM_BECOMES)

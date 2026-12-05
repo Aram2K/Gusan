@@ -236,7 +236,7 @@ class MainWindow(QMainWindow):
         h.setContentsMargins(0, 0, 0, 0)
         h.setSpacing(0)
         self.sidebar = Sidebar(root)
-        self.sidebar.navigate.connect(self.open)
+        self.sidebar.navigate.connect(self._on_sidebar)
         self.sidebar.upgrade.connect(self._on_upgrade)
         self.sidebar.sign_in.connect(self._on_sign_in)
         self.sidebar.account.connect(lambda: self.open("account"))
@@ -355,6 +355,18 @@ class MainWindow(QMainWindow):
         if changed:
             _call(self.app, "track", "settings_tab_opened", {"tab": route})
         return page
+
+    def _on_sidebar(self, route):
+        """A sidebar click. On the page already shown it first takes that page back to its start, like a tab bar (a
+        meeting open on Meetings -> the list of meetings): the page's on_reselect()."""
+        if route == self._route:
+            hook = getattr(self._pages.get(route), "on_reselect", None)
+            if callable(hook):
+                try:
+                    hook()
+                except Exception:
+                    logger.warning("%s.on_reselect failed", route, exc_info=True)
+        return self.open(route)
 
     def reload(self, route):
         """Throw away ``route``'s page and build it again (the error card's Try again)."""

@@ -18,6 +18,10 @@ threads than the machine has, so the computer stays usable meanwhile, and on
 Windows it is bound to a job object that ends it when the app does (a crash
 included). Nothing but numbers travels back (speaker turns).
 
+The fast engine (diarization.engine(), Gusan 2.1.12: segmentation, one voice print per piece,
+spectral clustering) runs in the same child: under two minutes for 20 minutes instead of ten, but
+its model calls hold the lock just the same. Progress comes in thousandths of its work.
+
 Any failure - the child can't start, crashes, times out - returns ``[]`` with
 the reason: callers already treat "no turns" as "keep the plain transcript".
 Never raises. GUSAN_DIARIZE_IN_PROCESS=1 runs it in the app's own process

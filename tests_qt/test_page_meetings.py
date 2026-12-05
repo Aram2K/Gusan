@@ -824,6 +824,74 @@ def test_list_rows_search_and_notes(shell, meetings_root):
     assert "Notes ready" not in ml.rows[0].accessibleName()
 
 
+def test_copy_follows_the_tab(shell, meetings_root):
+    """The toolbar's Copy copies what the tab shows and says so: Copy AI notes, Copy transcript (the speakers' names,
+    the user without "(You)", in the caption language when that is shown), Copy my notes. It is off while the tab
+    has nothing to copy."""
+    import meeting_translation
+    folder = _meeting(meetings_root, "20261008_143000", "Budget", transcript="You: Hello team.\nThem: Fine, thanks.")
+    meeting_translation.save(str(folder), "fr", {"Hello team.": "Bonjour l'équipe.", "Fine, thanks.": "Bien, merci."})
+    win, _app = shell("pro")
+    page = _open(win, meeting=str(folder))
+    nv = page.notes_view
+    btn = nv.copy_btn
+
+    def label(name):
+        assert btn.accessibleName() == name
+        assert btn.text() == ("Copy" if nv._narrow else name)
+
+    assert [b.text() for b in nv.tabs.buttons()] == ["AI notes", "Transcript", "My notes"]
+    label("Copy AI notes")
+    assert btn.isEnabled()
+    nv.tabs.set_index(1, emit=True)
+    label("Copy transcript")
+    btn.click()
+    copied = QGuiApplication.clipboard().text()
+    assert copied == "Aram: Hello team.\n\nThem: Fine, thanks."
+    assert "<b>Aram</b>: Hello team." in QGuiApplication.clipboard().mimeData().html()
+    assert btn.text() == "Copied"
+    nv.tr_switch.buttons()[1].click()                                    # in French: copied in French
+    btn.click()
+    assert QGuiApplication.clipboard().text() == "Aram: Bonjour l'équipe.\n\nThem: Bien, merci."
+    nv.tabs.set_index(2, emit=True)
+    label("Copy my notes")
+    assert not btn.isEnabled()
+    nv.my_notes.setPlainText("Call Anna back.\nSend the deck.")
+    assert btn.isEnabled()
+    btn.click()
+    assert QGuiApplication.clipboard().text() == "Call Anna back.\nSend the deck."
+    nv.tabs.set_index(0, emit=True)
+    label("Copy AI notes")
+    _meeting(meetings_root, "20261009_143000", "No notes", notes="", transcript="Them: Hi.")
+    page.open_notes(str(meetings_root / "20261009_143000"))
+    QApplication.processEvents()
+    assert not btn.isEnabled()                                           # no notes to copy ...
+    nv.tabs.set_index(1, emit=True)
+    assert btn.isEnabled()                                               # ... but a transcript
+
+
+def test_meetings_in_the_sidebar_goes_back_to_the_list(shell, meetings_root):
+    """Meetings clicked in the sidebar on a meeting's page goes back to the list, like the "< Meetings" link; from
+    another page it comes back to the meeting that was open."""
+    folder = _meeting(meetings_root, "20261008_143000", "Budget")
+    win, _app = shell("pro")
+    page = _open(win, meeting=str(folder))
+    assert page.current_view() == "notes"
+    win.sidebar.items["meetings"].click()
+    QApplication.processEvents()
+    assert page.current_view() == "list"
+    assert win.sidebar.items["meetings"].is_active()
+    page.list_view.meetings.rows[0].click()
+    assert page.current_view() == "notes"
+    win.sidebar.items["home"].click()
+    win.sidebar.items["meetings"].click()
+    QApplication.processEvents()
+    assert page.current_view() == "notes" and page.notes_view.folder == str(folder)
+    win.sidebar.items["meetings"].click()
+    QApplication.processEvents()
+    assert page.current_view() == "list"
+
+
 def test_continue_recording_for_pro(shell, meetings_root):
     folder = _meeting(meetings_root, "20260929_110000", "Q4 roadmap")
     session = FakeSession()

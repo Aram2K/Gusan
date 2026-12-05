@@ -256,10 +256,10 @@ def test_guest_signs_up_and_pro_is_unlimited(pages, tries):
     page.signup_button.click()
     assert guest.calls.count(("show_auth_gate",)) == 1
     # An account is what brings the free tries: Try it asks to sign up, not for Pro.
-    page.example("Email").try_button.click()
+    page.try_button.click()
     assert guest.calls.count(("show_auth_gate",)) == 2
     assert not upsells(guest) and not settings(guest)
-    assert not page.example("Email").practicing()
+    assert not page.practicing()
 
     pro = live_app("pro")
     page = pages("smart_actions", pro)
@@ -298,34 +298,58 @@ def test_no_shortcut_set_shows_set_shortcut(pages, tries):
     assert page.shortcut.button.text() == "Change"
 
 
-# ── Smart Actions: examples and Try it ───────────────────────────────────────
-def test_six_examples_with_try_it(pages, tries):
-    """Everything a Smart Action does, compact (the founder, 2026-11-09): the selection and the web too."""
-    page = pages("smart_actions", live_app("free"))
-    names = [c.name for c in page.examples]
-    assert names == ["Email", "To-do list", "Translate", "Polish", "Your selection", "Search the web"]
-    for card in page.examples:
-        assert card.try_button.accessibleName() == "Try %s" % card.name
-    assert page.example("Email").signoff_label.text() == "Best, Aram"
-    # The line under the examples is gone (the hero says Alt+R pastes the exact words).
+# ── Smart Actions: How it works and Try it ───────────────────────────────────
+def test_how_it_works_plays_six_examples(pages, tries):
+    """Everything a Smart Action does (the founder, 2026-11-09: the selection and the web too), played instead of
+    six cards (2026-11-28: "animation of how it works ... not too much info")."""
     from PySide6.QtWidgets import QLabel
-    assert not [lb for lb in page.findChildren(QLabel) if "Say nothing special" in lb.text()]
+    page = pages("smart_actions", live_app("free"))
+    assert [b.text() for b in page.example_tabs.buttons()] == [
+        "Email", "To-do", "Translate", "Polish", "Selection", "Web search"]
+    assert page.try_button.text() == "Try it" and not page.demo.isHidden()
+    assert page.demo.first == "Aram" and page.demo.keys == ["Alt", "S"]
+    assert page.demo.accessibleName() == "How Smart Actions work: Email"
+    texts = [lb.text() for lb in page.findChildren(QLabel)]
+    assert "How it works" in texts and "What you can say" not in texts
+    # The line under the examples is gone (the hero says Alt+R pastes the exact words).
+    assert not [t for t in texts if "Say nothing special" in t]
+    # On its own it moves on (the chips follow); a picked one plays again and again.
+    page.demo.scene_changed.emit(3)
+    assert page.example_tabs.index() == 3
+    page.example_tabs.buttons()[1].click()
+    assert page.demo.i == 1 and page.demo.held
+    # The steps follow the shortcut.
+    app = page.app
+    app.cfg["smart_actions_hotkey"] = "ctrl+shift+s"
+    page.on_setting_changed("smart_actions_hotkey")
+    assert page.demo.keys == ["Ctrl", "Shift", "S"]
+    assert page.demo.scene().steps(page.demo.keys_text)[0] == "Press Ctrl + Shift + S and say it"
+
+
+def test_the_stage_runs_only_while_it_shows(pages, tries):
+    page = pages("smart_actions", live_app("free"))
+    page.demo.hide()
+    assert not page.demo._timer.isActive()
+    page.demo.show()
+    assert page.demo._timer.isActive() == page.demo.isVisible()
 
 
 def test_try_it_opens_a_practice_box(pages, tries):
     app = live_app("free")
     page = pages("smart_actions", app)
-    card = page.example("Translate")
-    card.try_button.click()
+    page.example_tabs.buttons()[2].click()                         # Translate
+    page.try_button.click()
     assert not settings(app)                                      # nothing is switched on
-    assert card.practicing() and card.paper.isHidden()
-    assert card.practice.placeholderText() == "Press Alt + S and say it."
-    assert card.try_button.text() == "Done"
-    other = page.example("Email")
-    other.try_button.click()                       # one practice box at a time
-    assert other.practicing() and not card.practicing()
-    other.try_button.click()
-    assert not other.practicing() and not other.paper.isHidden()
+    assert page.practicing() and page.demo.isHidden()
+    assert page.practice.placeholderText() == "Press Alt + S and say it."
+    assert page.practice_say.text() == "Try: \u201cTranslate to Spanish: see you tomorrow at ten\u201d"
+    assert page.try_button.text() == "Done"
+    page.example_tabs.buttons()[4].click()                         # another example while trying
+    assert page.practice_say.text() == "Select some text, then say \u201cMake it shorter\u201d"
+    page.practice.setPlainText("typed")
+    page.try_button.click()
+    assert not page.practicing() and not page.demo.isHidden() and page.practice.toPlainText() == ""
+    assert page.try_button.text() == "Try it"
 
 
 def test_try_it_without_tries_still_opens_the_practice_box(pages, tries):
@@ -333,9 +357,9 @@ def test_try_it_without_tries_still_opens_the_practice_box(pages, tries):
     tries["n"] = 0
     app = live_app("free")
     page = pages("smart_actions", app)
-    page.example("Email").try_button.click()
+    page.try_button.click()
     assert upsells(app) == []
-    assert page.example("Email").practicing()
+    assert page.practicing()
     assert not settings(app)
 
 
@@ -405,7 +429,7 @@ def test_recent_rows_are_tabbed_where_they_are_on_screen(pages, tries):
     rows = page.recent_widgets()
     want = [rows[0].exact_button, rows[0].copy_button, rows[1].exact_button, rows[1].copy_button,
             page.shortcut.button]                                  # the rail's first stop
-    assert _tab_sequence(page.examples[-1].try_button, want) == want     # after the examples, before the rail
+    assert _tab_sequence(page.try_button, want) == want              # after How it works, before the rail
     assert rows[1].exact_button.accessibleDescription() == "Copies “b”"
 
 

@@ -259,6 +259,7 @@ def test_diarize_uses_the_child_and_sets_last_error(stub_worker, monkeypatch):
 @needs_numpy
 def test_diarize_in_process_flag_keeps_the_old_path_and_starts_nothing(monkeypatch):
     monkeypatch.setenv("GUSAN_DIARIZE_IN_PROCESS", "1")
+    monkeypatch.setenv("GUSAN_DIARIZE_ENGINE", "sherpa")         # (sherpa's all-in-one engine: diarization.engine)
     monkeypatch.setattr(diarization, "is_available", lambda: True)
 
     class Seg:
@@ -365,6 +366,7 @@ def fake_sherpa(tmp_path, monkeypatch):
     monkeypatch.setenv("TRANSCRIBE_SKIP_MIGRATION", "1")
     monkeypatch.setenv("PYTHONPATH", str(stubs) + os.pathsep + os.environ.get("PYTHONPATH", ""))
     monkeypatch.setenv("FAKE_SHERPA_HOLD_S", "2.5")
+    monkeypatch.setenv("GUSAN_DIARIZE_ENGINE", "sherpa")         # the fake is sherpa's all-in-one engine
     return stubs
 
 

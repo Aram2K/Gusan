@@ -1218,6 +1218,17 @@ def test_the_download_lines():
     assert msu.working_lines({"stage": "reading"})[0] == "Identifying speakers…"
 
 
+def test_the_gusan_cloud_lines():
+    """Gusan Cloud's pass (cloud_speakers, 2.1.12): what it is doing, a bar only while the recording goes up."""
+    assert msu.working_lines({"stage": "sending", "fraction": 0.4}) == (
+        "Identifying speakers · 40%", "The notes are ready. Sending the recording to Gusan Cloud.", 0.4)
+    assert msu.working_lines({"stage": "sending"})[2] == -1
+    assert msu.working_lines({"stage": "cloud"}) == (
+        "Identifying speakers…", "The notes are ready. Gusan Cloud is telling the speakers apart.", -1)
+    assert msu.working_lines({"stage": "names", "fraction": 0.9}) == (
+        "Identifying speakers…", "The notes are ready. Finding the speakers' names.", -1)
+
+
 def test_needs_names():
     base = {"transcript": YOU_THEM, "meta": {}, "can_name_call": True}
     assert msu.needs_names(base) is True

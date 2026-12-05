@@ -286,6 +286,9 @@ DEFAULT = {
     "notion_parent_page": "",
     "notion_parent_title": "",
     "notion_hub_page": "",
+    # The cloud copy of meetings for AI assistants (meeting_cloud.py): {user_id: True} for each account that
+    # turned it on (Meetings > AI assistants). Off for everyone at first.
+    "ai_share": {},
     "notion_mcp_client_id": "",
     "notion_mcp_redirects": "",
     "notion_token_expires": 0,
@@ -4687,6 +4690,7 @@ class AppController(QObject):
     sig_gpu_runtime_failed = Signal(str)  # the GPU failed while transcribing (worker thread)
     sig_mac_permissions = Signal(str)   # macOS blocked "hotkey" / "paste" (any thread) -> the permissions guide
     sig_setting_changed = Signal(str)   # set_setting changed this config key (GUI thread)
+    sig_cloud_copy = Signal(object)     # meeting_cloud's status after each step (worker -> GUI thread)
     # A dictation, meeting or transcript was saved, or history was cleared
     # (GUI thread) - Home, Dictation, Smart Actions refresh their lists on it.
     sig_history_changed = Signal()
@@ -4840,6 +4844,18 @@ class AppController(QObject):
         from meeting_session import MeetingSession
         self.meeting_session = MeetingSession(self)
         self.meeting_session.finished.connect(self._on_meeting_finished)
+        # The cloud copy of meetings that AI assistants read (meeting_cloud.py): off until the person turns it
+        # on in Meetings > AI assistants; a worker thread keeps it in step.
+        try:
+            import meeting_cloud
+            self.cloud_copy = meeting_cloud.CloudCopy(
+                lambda: self.cfg, self.auth, active_fn=lambda: self.meeting_session.active_dir(),
+                me_fn=lambda: meeting_cloud.first_name(self.auth),
+                on_status=lambda status: self.sig_cloud_copy.emit(status))
+            self.cloud_copy.start()
+        except Exception:
+            logger.warning("The cloud copy of meetings is unavailable", exc_info=True)
+            self.cloud_copy = None
         # Live captions (ui/captions_controller.py): the caption window while a meeting runs with captions on.
         try:
             from ui.captions_controller import CaptionsController
@@ -5264,6 +5280,8 @@ class AppController(QObject):
 
     def _on_auth_changed(self):
         # Runs on the GUI thread (QueuedConnection). Refresh tray + any open UI.
+        if getattr(self, "cloud_copy", None) is not None:
+            self.cloud_copy.kick(2.0)       # signed in (its meetings' copy catches up) or out (it stops)
         # First: swap in/out the per-user API keys if the signed-in user changed,
         # so we never expose the previous account's keys on a shared computer.
         try:
@@ -6502,6 +6520,8 @@ class AppController(QObject):
 
     def _on_own_setting_changed(self, key):
         """sig_setting_changed for the controller's own services."""
+        if key in ("ai_share", "privacy_mode") and getattr(self, "cloud_copy", None) is not None:
+            self.cloud_copy.kick()
         if key == "install_updates_on_quit" and self.cfg.get(key, True):
             pending = self.cfg.get("pending_update_version") or ""
             if pending:
@@ -8497,6 +8517,9 @@ class AppController(QObject):
 
         if action_event is not None:
             telemetry.track("action_completed", action_event, self.cfg, APP_VERSION)
+        if not self.cfg.get("privacy_mode", False):
+            import usage_counts
+            usage_counts.add_dictation(text)        # a count and a word count only (get_usage, the cloud copy)
         if self.cfg.get("save_history", True) and not self.cfg.get("privacy_mode", False):
             # A Smart Action keeps what was said and which action ran, so Home
             # and Smart Actions can show "said -> pasted".
@@ -8786,6 +8809,7 @@ class AppController(QObject):
         # the next check), the calendar's timers and a waiting sign-in end,
         # the mic check closes - on this thread, before PortAudio goes below.
         for stop in (lambda: diarization_proc.cancel_all(),   # a speaker pass runs in its own process
+                     lambda: getattr(self, "cloud_copy", None) is not None and self.cloud_copy.stop(),
                      # ...and the names that come after a meeting's notes stop waiting / retrying
                      lambda: getattr(getattr(self, "meeting_session", None),
                                      "shutdown_speaker_followup", lambda: None)(),

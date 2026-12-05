@@ -7,7 +7,7 @@ export const SERVER_TITLE = "Gusan";
 export const SERVER_VERSION = "1.0.0";
 export const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 export const TURN_ON =
-  "In Gusan, open Meetings › Settings and turn on \"Use your meetings in AI assistants\".";
+  "In Gusan, open Meetings and, in the AI assistants card, turn on \"Use in Claude, ChatGPT and more\".";
 
 export const INSTRUCTIONS = [
   "Gusan is a voice typing, transcription and meeting notes app.",
@@ -157,14 +157,14 @@ export const TOOLS = [
     name: "get_transcript",
     title: "Read a meeting's transcript",
     description:
-      "Read a meeting's transcript, who said what, in pages of up to 60,000 characters. " +
+      "Read a meeting's transcript, who said what, in pages of up to 40,000 characters. " +
       "Start at offset 0; the answer says where the next page starts.",
     inputSchema: {
       type: "object",
       properties: {
         id: ID,
         offset: { type: "integer", minimum: 0, default: 0 },
-        max_chars: { type: "integer", minimum: 1000, maximum: 60000, default: 30000 },
+        max_chars: { type: "integer", minimum: 1000, maximum: 40000, default: 20000 },
       },
       required: ["id"],
       additionalProperties: false,
@@ -354,7 +354,7 @@ export function formatAccount(a: AccountInfo): string {
     }
     out.push(`Total paid: ${Object.entries(totals).map(([c, v]) => money(v, c)).join(" + ")}`);
   }
-  out.push("", `Friends who joined with their invite: ${count(a.friends_joined)}. Every 3 friends give a month of Pro.`);
+  out.push("", `Friends who joined with their invite: ${count(a.friends_joined)}.`);
   return out.join("\n");
 }
 
@@ -452,7 +452,7 @@ export async function callTool(name: string, args: Record<string, unknown>, b: B
       }
       case "get_transcript": {
         const offset = int(args.offset, "offset", 0, 0, 10_000_000);
-        const t = await b.getTranscript(id(args.id), offset, int(args.max_chars, "max_chars", 30000, 1000, 60000));
+        const t = await b.getTranscript(id(args.id), offset, int(args.max_chars, "max_chars", 20000, 1000, 40000));
         return t ? text(formatTranscript(t.part, t.total, offset)) :
           text("No meeting with this id (it may have been deleted in Gusan).", true);
       }

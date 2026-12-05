@@ -989,7 +989,7 @@ def test_wide_windows_put_the_column_beside_the_notes(build, meetings_root, widt
     assert card.minimumHeight() == meeting_views.CHAT_H == 420         # tall enough for a question and a short answer
     assert nv.article.width() >= 380
     assert side.geometry().left() > nv.article.geometry().right()      # beside, not below
-    assert nv.copy_btn.text() == "Copy notes" and nv.continue_btn.text() == "Continue recording"
+    assert nv.copy_btn.text() == "Copy AI notes" and nv.continue_btn.text() == "Continue recording"
     vp = nv.parentWidget()
     assert nv.width() <= (vp.width() if vp is not None else nv.width())
 
@@ -1017,7 +1017,7 @@ def test_a_narrow_window_stacks_the_column_below_and_fits_the_toolbar(build, mee
     assert nv.article.minimumHeight() == 460
     assert card.height() == 440 and card.minimumHeight() == 440 and card.maximumHeight() == 440
     assert nv.copy_btn.text() == "Copy" and nv.continue_btn.text() == "Continue"
-    assert nv.copy_btn.accessibleName() == "Copy notes"
+    assert nv.copy_btn.accessibleName() == "Copy AI notes" and nv.copy_btn.toolTip() == "Copy AI notes"
     assert nv.continue_btn.accessibleName().startswith("Continue recording")
     # nothing is wider than the page: the toolbar, the cards
     holder = page._holders["notes"]
@@ -1033,20 +1033,20 @@ def test_the_layout_follows_the_window_back_and_forth_without_flicker(build, mee
     win, page, card, *_ = build("pro", f, width=1280, height=800)
     nv = page.notes_view
     states = []
-    for w in (1280, 1000, 1280, 1070, 1050, 1070, 1100, 1280):
+    for w in (1280, 1000, 1280, 1095, 1080, 1095, 1120, 1280):
         win.resize(w, 800)
         _pump()
         states.append((w, nv._narrow))
     assert states[0][1] is False and states[1][1] is True and states[2][1] is False
-    # the page is 232 px narrower than the window: it goes narrow below 830 and wide again from 846 - in between it
-    # stays as it was (1070 -> a page of 838: wide when it came from wide, narrow when it came from narrow)
+    # the page is 232 px narrower than the window: it goes narrow below 852 and wide again from 868 - in between it
+    # stays as it was (1095 -> a page of 863: wide when it came from wide, narrow when it came from narrow)
     assert [s[1] for s in states[3:6]] == [False, True, True]
     assert states[6][1] is False
     assert states[-1][1] is False
     # the copy label comes back after a "Copied"
     nv.copy_btn.setText("Copied")
     nv._end_flash()
-    assert nv.copy_btn.text() == "Copy notes"
+    assert nv.copy_btn.text() == "Copy AI notes"
     win.resize(1000, 800)
     _pump()
     nv._end_flash()

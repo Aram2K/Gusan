@@ -83,8 +83,9 @@ class FunctionGuard(unittest.TestCase):
             self.assertLess(guard, src.index("getUser", auth), name)
         # The four deployed with the check (2026-11-28, added to their live copies). The others act only
         # after a Pro or quota check made with the caller's own token, which gusan_api_pre_request refuses
-        # for an assistant (see the next test); create-checkout at most makes a payment link.
-        self.assertEqual(guarded, ["billing-portal", "delete-account", "invite", "submit-feedback"])
+        # for an assistant (see the next test); create-checkout at most makes a payment link. meeting-speakers (2.1.12,
+        # Gusan Cloud's speaker labels) was written with it.
+        self.assertEqual(guarded, ["billing-portal", "delete-account", "invite", "meeting-speakers", "submit-feedback"])
 
     def test_the_others_check_pro_with_the_callers_token_before_any_work(self):
         for name in ("live-stt", "smart-action", "transcribe-proxy"):

@@ -74,6 +74,9 @@ MIN_SEC = 1.0
 # The call's speech (seconds, the "Them" segments added up) under which the voices are
 # not told apart: too little to cluster, and one other voice at most is likely.
 MIN_CALL_SEC = 20.0
+# A mic + call part whose call stayed silent (under MIN_CALL_SEC of the call's speech) while the microphone spoke this
+# long was a meeting in the room with the call's sound on: everyone is on the microphone (2.1.12, _quiet_call).
+ROOM_MIN_SEC = 60.0
 
 # Reason codes of an Outcome that ended without (all) labels.
 R_NO_AUDIO = "no_audio"
@@ -118,6 +121,11 @@ LINE_BRIEF = "The other side spoke only briefly, so it stays Them."
 LINE_NOBODY = "Nobody on the call spoke."
 LINE_FAILED = "Couldn't tell the people on the call apart."
 LINE_STOPPED = "Stopped."
+LINE_CLOUD_ONE = "Found one speaker."
+LINE_CLOUD_MANY = "Found %d speakers."
+LINE_CLOUD_FAILED = "Gusan Cloud couldn't tell the speakers apart right now. Try Identify speakers again later."
+R_CLOUD = "cloud"                     # Gusan Cloud told them apart (cloud_speakers)
+R_CLOUD_FAILED = "cloud_failed"       # it could not, and there was nothing for the local pass to do
 LINE_INTERRUPTED = "Other work kept interrupting it. You can try again."
 
 
@@ -788,7 +796,7 @@ def _turns_by_voices(d, parts, out, say, tell, should_cancel, cancelled, resume)
 
 
 def name_the_call(parts, *, privacy=False, status=None, should_cancel=None, names=None,
-                  diarizer=None, progress=None, resume=None, call_name=""):
+                  diarizer=None, progress=None, resume=None, call_name="", engine=None):
     """The second half of the speaker pass: tell the people on the call apart.
 
     ``parts``: a list of CallPart - the segments already read and labelled by source
@@ -807,7 +815,9 @@ def name_the_call(parts, *, privacy=False, status=None, should_cancel=None, name
     it goes on from an earlier try), "voices" with the voice prints made so far. ``resume``: a dict
     the caller keeps between tries - the voice prints made for a part (key: its name and the number
     of stretches) are stored in it as they come, also when the pass is stopped, and are not made
-    again. Never raises."""
+    again. ``engine``: voice_prints.ENGINE_WINDOWS or ENGINE_VOICES for this pass (None: voice_prints.engine(),
+    the setting) - a room is told apart by the diarizer (diarization.diarize), which holds people in one room far
+    better than one voice print per stretch. Never raises."""
     d = diarizer or diarization
     say = _say(status)
     tell = _tell(progress)
@@ -837,7 +847,7 @@ def name_the_call(parts, *, privacy=False, status=None, should_cancel=None, name
         if cancelled():
             return _fail(out, R_CANCELLED)
 
-        if voice_prints.engine() == voice_prints.ENGINE_WINDOWS:
+        if (engine or voice_prints.engine()) == voice_prints.ENGINE_WINDOWS:
             turns, offsets, early = _turns_by_windows(d, parts, out, say, should_cancel, cancelled)
         else:
             turns, offsets, early = _turns_by_voices(d, parts, out, say, tell, should_cancel, cancelled, resume)
@@ -965,7 +975,7 @@ def _entry_canon(entry):
     return str(entry.get("canon") or entry.get("text") or "")
 
 
-def _finish_pass(folder, data, used, out):
+def _finish_pass(folder, data, used, out, quiet=()):
     """After name_the_call: replace the transcript (one atomic write), then
     segments.json and the meeting's notices. Returns a PassResult.
 
@@ -976,10 +986,10 @@ def _finish_pass(folder, data, used, out):
     if out.cancelled or not Path(folder).is_dir():       # (a deleted meeting is nothing to finish)
         return PassResult(PassResult.CANCELLED, R_CANCELLED)
     with speaker_map.LOCK:
-        return _finish_pass_locked(folder, data, used, out)
+        return _finish_pass_locked(folder, data, used, out, quiet)
 
 
-def _finish_pass_locked(folder, data, used, out):
+def _finish_pass_locked(folder, data, used, out, quiet=()):
     if not _saved_transcript(folder).strip():
         # The transcript went while the names were worked out (a delete that could not finish
         # because a file was held open): nothing to name, and nothing of the meeting's text may
@@ -1004,6 +1014,10 @@ def _finish_pass_locked(folder, data, used, out):
             block = (block or "").strip()
             if not block or block == _entry_canon(entry).strip():
                 continue                                  # nobody told apart in this part: it stays as it is
+            if entry.get("kind") == "room" and out.speakers < 1:
+                continue                                  # (a room's plain text never turns into "Them")
+            if k in quiet and out.speakers < 2:
+                continue                                  # one voice in the room with a silent call: "You" stays
             old = speaker_map.relabel_canonical(_entry_canon(entry), was)
             new = speaker_map.relabel_canonical(block, labels)
             if now.count(old) != 1:
@@ -1013,6 +1027,10 @@ def _finish_pass_locked(folder, data, used, out):
                 wrote = True
             entry["text"], entry["canon"] = new, block
             _keep_ids(entry, out.parts[k] if k < len(out.parts) else None)
+            if k in quiet:
+                for seg in entry.get("segments") or []:
+                    if isinstance(seg, dict):
+                        seg["src"] = speaker_labels.SRC_THEM  # (nobody on the microphone is "You" now)
             changed = True
         if wrote and not _write_transcript_patiently(folder, now):
             logger.warning("Speaker names: transcript.txt of %s could not be replaced; it stays "
@@ -1057,9 +1075,33 @@ def _pending_parts(data, current, labels=None):
     person renamed is looked for under its name)."""
     entries = [e for e in ((data or {}).get("parts") or [])
                if isinstance(e, dict) and not e.get("done") and e.get("text")
-               and isinstance(e.get("segments"), list) and e.get("kind") in ("sources", "call")]
+               and isinstance(e.get("segments"), list) and e.get("kind") in ("sources", "call", "room")]
     return [e for e in entries
             if current.count(speaker_map.relabel_canonical(_entry_canon(e), labels or {})) == 1]
+
+
+def _quiet_call(folder, entry):
+    """The microphone track of a mic + call part whose call stayed silent while the microphone spoke for
+    ROOM_MIN_SEC or more (people in one room with the call's sound on - the hackathon of 2026-12-04): at Stop
+    everyone there became "You", and the call has nobody to tell apart. The pass tells the room apart instead
+    (Gusan Cloud does the same: cloud_speakers.ids_for gives no "You" without a call). None otherwise."""
+    if entry.get("kind") != "sources" or not entry.get("audio"):
+        return None
+    you = them = 0.0
+    for seg in entry.get("segments") or []:
+        if not isinstance(seg, dict):
+            continue
+        try:
+            span = max(0.0, float(seg.get("e", 0.0)) - float(seg.get("s", 0.0)))
+        except (TypeError, ValueError):
+            continue
+        if seg.get("src") == speaker_labels.SRC_YOU:
+            you += span
+        else:
+            them += span
+    if them >= MIN_CALL_SEC or you < ROOM_MIN_SEC:
+        return None
+    return meeting_store.track_file(Path(folder) / str(entry.get("audio")), "mic")
 
 
 def refinable(folder):
@@ -1092,11 +1134,17 @@ def result_line(result, how=""):
         return None
     state, reason = getattr(result, "state", ""), getattr(result, "reason", "")
     if state == PassResult.FAILED:
-        return LINE_FAILED, "amber"
+        return (LINE_CLOUD_FAILED if reason == R_CLOUD_FAILED else LINE_FAILED), "amber"
     if state == PassResult.CANCELLED:
         return LINE_STOPPED, "ok"
     if state not in (PassResult.DONE, PassResult.CONCLUDED):
         return None
+    if reason == R_CLOUD:
+        try:
+            n = int(getattr(result, "speakers", 0) or 0)
+        except (TypeError, ValueError):
+            n = 0
+        return (LINE_CLOUD_ONE if n == 1 else LINE_CLOUD_MANY % n), "ok"
     if reason == R_NO_CALL:
         return LINE_NOBODY, "ok"
     if reason == R_BRIEF:
@@ -1140,16 +1188,24 @@ def refine_meeting(folder, *, privacy=False, status=None, should_cancel=None, na
         entries = _pending_parts(data, current, speaker_map.current_labels(meeting_store.load_meta(folder)))
         if not entries:
             return PassResult(PassResult.NOTHING)
-        used, parts = [], []
+        used, parts, quiet, rooms = [], [], set(), 0
         for e in entries:
-            path = _call_sound_path(folder, e)
+            mic = _quiet_call(folder, e)
+            path = mic or _call_sound_path(folder, e)
             if path is None:
                 logger.info("Speaker names: the call's sound of %s is not saved, skipped", e.get("audio"))
                 continue
+            room = mic is not None or e.get("kind") == "room"
+            if mic is not None:
+                quiet.add(len(used))
+                logger.info("Speaker names: the call of %s stayed silent - the room on the microphone is told "
+                            "apart", e.get("audio"))
+            rooms += int(room)
             used.append(e)
             parts.append(CallPart(
                 [{"start": s.get("s", 0.0), "end": s.get("e", 0.0), "text": s.get("t", ""),
-                  "source": s.get("src")} for s in e["segments"] if isinstance(s, dict)],
+                  "source": speaker_labels.SRC_THEM if room else s.get("src")}
+                 for s in e["segments"] if isinstance(s, dict)],
                 _call_sound_loader(path, e.get("kind")), e.get("seconds") or 0.0, key=e.get("audio")))
         if not parts:
             return PassResult(PassResult.NOTHING, R_NO_AUDIO)
@@ -1157,9 +1213,9 @@ def refine_meeting(folder, *, privacy=False, status=None, should_cancel=None, na
         kept = meeting_store.keep_before_speakers(folder, current)
         out = name_the_call(parts, privacy=privacy, status=status, should_cancel=should_cancel,
                             names=names, diarizer=diarizer, progress=progress, resume=resume,
-                            call_name=call_name)
+                            call_name=call_name, engine=voice_prints.ENGINE_WINDOWS if rooms else None)
         try:
-            result = _finish_pass(folder, data, used, out)
+            result = _finish_pass(folder, data, used, out, quiet)
         except Exception as e:
             # The backup stays (the run did not end); the transcript is only ever replaced whole.
             logger.warning("Finishing the speaker pass of %s failed: %s", folder.name, e, exc_info=True)

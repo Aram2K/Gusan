@@ -6,9 +6,10 @@ exact words. There is no on/off switch: the hero draws the Smart Actions
 shortcut as big keycaps, "Press, say what you want, press again." and a muted
 "<Alt + R> pastes your exact words." (the real dictation keys). Free users see
 a quiet tries counter here (and only here); used up = ONE Upgrade button;
-guests get "Sign up free"; Pro reads "Unlimited". "What you can say" teaches
-four examples (Email, To-do list, Translate, Polish; a 2 x 2 grid), each with
-Try it (a small practice box the Smart Action pastes into; it takes the rich
+guests get "Sign up free"; Pro reads "Unlimited". "How it works" (2.1.12,
+ui/pages/smart_demo.py) plays the examples one after another (Email, To-do,
+Translate, Polish, Selection, Web search; the chips pick one) and Try it swaps
+the stage for a practice box the Smart Action pastes into (it takes the rich
 paste, so lists and checkboxes show as they would in Word or Gmail). Recent
 shows what was said -> what was pasted (one plain line; Copy puts the HTML +
 plain text on the clipboard, ui.components.clipboard.copy_rich).
@@ -97,7 +98,7 @@ from PySide6.QtWidgets import (QButtonGroup, QFrame, QGraphicsOpacityEffect, QGr
 import hotkeys
 import rich_text
 from ui import hy_model, privacy_prompt, theme
-from ui.components import (Button, Card, IconButton, Keycaps, PageHeader, ProTag, SettingRow,
+from ui.components import (Button, Card, IconButton, Keycaps, PageHeader, ProTag, Segmented, SettingRow,
                            SettingsRail, icons, label)
 from ui.components.controls import Toggle
 from ui.components import clipboard, mini_prompt
@@ -137,23 +138,6 @@ WATCHED = frozenset({
 # ("line", text, px, role, weight) | ("check", text) | ("rich", bold, rest) | ("signoff",)
 # Six compact cards, three columns: everything a Smart Action does - writing, lists, translating, polishing, the
 # text you selected and the web (2.1.2) - each with what you say and a short line of what it writes.
-EXAMPLES = (
-    ("mail", "Email", "Email Anna: the demo moves to Thursday, ask if the deck is ready",
-     (("line", "Hi Anna, the demo moves to Thursday. Is the deck ready?"),
-      ("signoff",))),
-    ("list", "To-do list", "To-do: call David, book the room, send the slides",
-     (("check", "Call David"), ("check", "Book the room"), ("check", "Send the slides"))),
-    ("translate", "Translate", "Translate to Spanish: see you tomorrow at ten",
-     (("line", "Nos vemos mañana a las diez.", 13.5, "h3", 500),)),
-    ("pen", "Polish", "Clean this up: so um we need the, like, numbers by Monday",
-     (("line", "We need the numbers by Monday.", 13.5, "h3", 500),)),
-    ("text", "Your selection", "Select text anywhere, then: make it shorter",
-     (("line", "Rewrites it in place, or answers about it.", 12.5, "muted", 400),)),
-    ("globe", "Search the web", "What AI events are in Paris next week?",
-     (("line", "Looks it up and answers, with its sources.", 12.5, "muted", 400),)),
-)
-
-
 # ── small helpers ─────────────────────────────────────────────────────────────
 def _alive(obj):
     try:
@@ -542,22 +526,6 @@ class Pips(QWidget):
         p.end()
 
 
-class _CheckBox(QWidget):
-    """The 12 px empty checkbox drawn in a to-do result."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setFixedSize(12, 12)
-
-    def paintEvent(self, _e):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing, True)
-        p.setPen(QPen(theme.qcolor("line2"), 1.5))
-        p.setBrush(Qt.NoBrush)
-        p.drawRoundedRect(QRectF(0.75, 0.75, 10.5, 10.5), 3, 3)
-        p.end()
-
-
 class PracticeEdit(QTextEdit):
     """Try it's practice box. A Smart Action pastes HTML + plain text (D9):
     the HTML flavour is inserted, so lists, checkboxes and headings show as
@@ -590,117 +558,6 @@ class PracticeEdit(QTextEdit):
         if html:
             md.setHtml(html)
         self.insertFromMimeData(md)
-
-
-class ExampleCard(Card):
-    """What you say -> what it writes, with Try it (a practice box)."""
-
-    def __init__(self, page, icon, name, said, lines, parent=None):
-        super().__init__(parent, pad=(14, 12), gap=8)
-        self.page = page
-        self.name = name
-        self.signoff_label = None
-        self.setAccessibleName(name)
-        head = QHBoxLayout()
-        head.setSpacing(8)
-        head.addWidget(_icon_label(icon, 16, "blue-tx", self))
-        head.addWidget(_text(name, "h3", 13.5, 700, self))
-        head.addStretch(1)
-        self.try_button = Button("Try it", "secondary", "s", parent=self)
-        self.try_button.setAccessibleName("Try %s" % name)
-        self.try_button.clicked.connect(self._on_try)
-        head.addWidget(self.try_button)
-        self.add(head)
-
-        said_row = QHBoxLayout()
-        said_row.setSpacing(6)
-        mic = _icon_label("mic", 14, "faint", self)
-        said_row.addWidget(mic, 0, Qt.AlignTop)
-        said_row.setAlignment(mic, Qt.AlignTop)
-        self.said_label = _text("“%s”" % said, "muted", 12, 400, self, wrap=True, italic=True)
-        said_row.addWidget(self.said_label, 1)
-        self.add(said_row)
-
-        self.paper = _frame(self, "paper", "background: @surface; border: 1px solid @line; border-radius: 10px;")
-        pl = QVBoxLayout(self.paper)
-        pl.setContentsMargins(10, 7, 10, 7)
-        pl.setSpacing(2)
-        for spec in lines:
-            pl.addWidget(self._line(spec))
-        pl.addStretch(1)
-        self.add(self.paper, 1)
-
-        self.practice = PracticeEdit(self)
-        self.practice.setAccessibleName("%s practice box" % name)
-        self.practice.setFont(theme.font(13))
-        self.practice.document().setDefaultFont(theme.font(13))
-        self.practice.hide()
-        self.add(self.practice, 1)
-
-    def _line(self, spec):
-        kind = spec[0]
-        if kind == "check":
-            w = QWidget(self.paper)
-            h = QHBoxLayout(w)
-            h.setContentsMargins(0, 0, 0, 0)
-            h.setSpacing(8)
-            h.addWidget(_CheckBox(w), 0, Qt.AlignVCenter)
-            h.addWidget(_text(spec[1], "label", 12.5, 400, w), 1)
-            return w
-        if kind == "rich":
-            lb = _text("", "label", 12.5, 400, self.paper, wrap=True)
-            lb.setTextFormat(Qt.RichText)
-
-            def render(lb=lb, spec=spec):
-                lb.setText('<span style="font-weight:700; color:%s">%s</span>%s'
-                           % (theme.qss_color("ink"), spec[1], spec[2]))
-            render()
-            theme.on_change(lb, render)
-            lb.setAccessibleName(spec[1] + spec[2])
-            return lb
-        if kind == "signoff":
-            self.signoff_label = _text("", "label", 12.5, 400, self.paper, wrap=True)
-            self.set_signoff(_first_name(self.page.app))
-            return self.signoff_label
-        text = spec[1]
-        px = spec[2] if len(spec) > 2 else 12.5
-        role = spec[3] if len(spec) > 3 else "label"
-        weight = spec[4] if len(spec) > 4 else 400
-        return _text(text, role, px, weight, self.paper, wrap=True)
-
-    def set_signoff(self, first_name):
-        """The email example signs off with the account's first name."""
-        if self.signoff_label is not None:
-            self.signoff_label.setText("Best, %s" % first_name if first_name else "Best,")
-
-    def practicing(self):
-        return not self.practice.isHidden()
-
-    def _on_try(self):
-        if self.practicing():
-            self.close_practice()
-            return
-        self.page.try_example(self)
-
-    def open_practice(self, placeholder):
-        self.practice.setPlaceholderText(placeholder)
-        # Same size as the result it replaces, so the grid doesn't jump.
-        h = self.paper.height() if self.paper.height() > 0 else self.paper.sizeHint().height()
-        self.practice.setFixedHeight(max(56, h))
-        self.paper.hide()
-        self.practice.show()
-        self.practice.setFocus(Qt.OtherFocusReason)
-        self.try_button.setText("Done")
-        self.try_button.setAccessibleName("Done trying %s" % self.name)
-        self.try_button.setFixedWidth(self.try_button.sizeHint().width())
-
-    def close_practice(self):
-        self.practice.hide()
-        self.practice.clear()
-        self.paper.show()
-        self.try_button.setText("Try it")
-        self.try_button.setAccessibleName("Try %s" % self.name)
-        self.try_button.setFixedWidth(self.try_button.sizeHint().width())
 
 
 class RecentRow(QFrame):
@@ -1002,33 +859,76 @@ class SmartActionsPage(RailLayoutMixin, QWidget):
             lay.addWidget(s, 0, Qt.AlignVCenter | Qt.AlignRight)
         return lay
 
-    # ── What you can say ──
+    # ── How it works ──
     def _build_examples(self):
+        """"How it works": the examples played (smart_demo.SmartDemo), chips to pick one, and Try it - a practice
+        box in the stage's place that the Smart Action pastes into."""
+        from ui.pages import smart_demo
         w = QWidget(self)
         col = QVBoxLayout(w)
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(12)
-        col.addWidget(label("What you can say", "h2", w))
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(12)
-        grid.setVerticalSpacing(12)
-        self.examples = []
-        cols = 3
-        for i, (icon, name, said, lines) in enumerate(EXAMPLES):
-            card = ExampleCard(self, icon, name, said, lines, w)
-            grid.addWidget(card, i // cols, i % cols)
-            self.examples.append(card)
-        for c in range(cols):
-            grid.setColumnStretch(c, 1)
-        col.addLayout(grid)
-        # (The hero's muted line already says Alt+R pastes the exact words.)
+        head = QHBoxLayout()
+        head.setSpacing(8)
+        head.addWidget(label("How it works", "h2", w), 0, Qt.AlignVCenter)
+        head.addStretch(1)
+        self.try_button = Button("Try it", "secondary", "s", parent=w)
+        self.try_button.setAccessibleName("Try a Smart Action")
+        self.try_button.clicked.connect(self._on_try)
+        head.addWidget(self.try_button, 0, Qt.AlignVCenter)
+        col.addLayout(head)
+        # (narrow chips: all six fit the page's narrowest column)
+        self.example_tabs = Segmented([sc.chip for sc in smart_demo.SCENES], 0, "Examples", size="s", parent=w)
+        self.example_tabs.setStyleSheet("QPushButton { padding: 0px 11px; }")
+        self.example_tabs.changed.connect(self._on_example)
+        col.addWidget(self.example_tabs, 0, Qt.AlignLeft)
+        self.demo = smart_demo.SmartDemo(smart_hotkey(self.app), _first_name(self.app), w)
+        self.demo.scene_changed.connect(lambda i: self.example_tabs.set_index(i))
+        col.addWidget(self.demo)
+        # Try it: what to say, and the box the result lands in.
+        self.practice_card = Card(w, pad=(18, 14), gap=10)
+        say = QHBoxLayout()
+        say.setSpacing(8)
+        say.addWidget(_icon_label("mic", 15, "blue-tx", self.practice_card), 0, Qt.AlignTop)
+        self.practice_say = _text("", "muted", 13, 500, self.practice_card, wrap=True, italic=True)
+        say.addWidget(self.practice_say, 1)
+        self.practice_card.add(say)
+        self.practice = PracticeEdit(self.practice_card)
+        self.practice.setAccessibleName("Practice box")
+        self.practice.setFont(theme.font(13.5))
+        self.practice.document().setDefaultFont(theme.font(13.5))
+        self.practice.setMinimumHeight(240)
+        self.practice_card.add(self.practice, 1)
+        self.practice_card.hide()
+        col.addWidget(self.practice_card)
         return w
 
-    def example(self, name):
-        for card in self.examples:
-            if card.name == name:
-                return card
-        return None
+    def _on_example(self, i):
+        self.demo.set_scene(i, held=True)            # (a picked example plays again and again)
+        self._sync_practice_say()
+
+    def _sync_practice_say(self):
+        sc = self.demo.scene()
+        if sc.select:
+            self.practice_say.setText("Select some text, then say \u201c%s\u201d" % sc.say)
+        else:
+            self.practice_say.setText("Try: \u201c%s\u201d" % sc.say)
+
+    def practicing(self):
+        return not self.practice_card.isHidden()
+
+    def _on_try(self):
+        if self.practicing():
+            self.close_practice()
+            return
+        self.try_example()
+
+    def close_practice(self):
+        self.practice_card.hide()
+        self.practice.clear()
+        self.demo.show()
+        self.try_button.setText("Try it")
+        self.try_button.setAccessibleName("Try a Smart Action")
 
     # ── Recent ──
     def _build_recent(self):
@@ -1093,7 +993,7 @@ class SmartActionsPage(RailLayoutMixin, QWidget):
             first_in_group = False
         # New widgets join the end of the Tab chain (after the rail): put the
         # rows where they are on screen, after "What you can say".
-        prev = self.examples[-1].practice
+        prev = self.practice
         for row in self.recent_widgets():
             for w in (row.exact_button, row.copy_button):
                 QWidget.setTabOrder(prev, w)
@@ -1210,9 +1110,9 @@ class SmartActionsPage(RailLayoutMixin, QWidget):
         self._connect_downloads()
         self._refresh_speech()
         self._refresh_writers()
-        for card in self.examples:
-            if card.practicing():
-                card.practice.setPlaceholderText(practice_placeholder(self.app))
+        self.demo.set_hotkey(hk)
+        if self.practicing():
+            self.practice.setPlaceholderText(practice_placeholder(self.app))
 
     # ── Transcribes with ──
     def _speech_rows(self):
@@ -1582,16 +1482,23 @@ class SmartActionsPage(RailLayoutMixin, QWidget):
         else:
             _upsell(self.app)
 
-    def try_example(self, card):
-        """Try it (if Smart Actions can run): a practice box to paste into.
-        The Smart Actions shortcut does the rest; nothing is switched on."""
+    def try_example(self, index=None):
+        """Try it (if Smart Actions can run): the stage gives its place to a practice box to paste into, with what
+        to say for the example shown (``index``: another one). The Smart Actions shortcut does the rest; nothing is
+        switched on."""
         if not can_use(self.app):
             self._gate()
             return
-        for other in self.examples:
-            if other is not card and other.practicing():
-                other.close_practice()
-        card.open_practice(practice_placeholder(self.app))
+        if index is not None:
+            self.example_tabs.set_index(index)
+            self.demo.set_scene(index, held=True)
+        self._sync_practice_say()
+        self.practice.setPlaceholderText(practice_placeholder(self.app))
+        self.demo.hide()
+        self.practice_card.show()
+        self.practice.setFocus(Qt.OtherFocusReason)
+        self.try_button.setText("Done")
+        self.try_button.setAccessibleName("Done trying")
         self.refresh()
 
     def _sign_up(self):
@@ -1802,9 +1709,7 @@ class SmartActionsPage(RailLayoutMixin, QWidget):
 
     def refresh_account(self):
         self.refresh()
-        first = _first_name(self.app)
-        for card in self.examples:
-            card.set_signoff(first)
+        self.demo.set_first_name(_first_name(self.app))
 
 
 def create(main_app):

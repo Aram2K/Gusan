@@ -2542,7 +2542,18 @@ class MeetingCore:
         call_only = bool(mode == "system_only" and mic is None and part_path is not None)
         notes_first = bool(part_path is not None and (
             (mic is not None and system is not None and self._tracks_saved) or call_only))
+        # A Gusan Cloud meeting with the mixed recording only (microphone only: one room - or its two tracks could
+        # not be kept): nothing slow runs here. The notes come from the transcript as it is, and the speakers follow
+        # them like a call's do - Gusan Cloud (cloud_speakers), or when the cloud can't, the voice prints on this
+        # computer (meeting_speakers.refine_meeting, kind "room"). The founder, 2026-12-05: "do it all".
+        room = bool(part_path is not None and mic is None and system is None and not call_only
+                    and self._meeting_dir and self._wants_cloud_speakers(self._meeting_dir))
         plan = self._reread_plan(rec)
+        if room:
+            self._sources_part = self._room_entry(part_path, None if plan is _KEEP_PLAIN else plan[0], audio)
+            if self._sources_part is not None:
+                logger.info("Speaker labels: a one-room Gusan Cloud meeting - the speakers follow the notes")
+                return ""
         if plan is _KEEP_PLAIN:
             return ""
         reader, model = plan
@@ -2748,6 +2759,33 @@ class MeetingCore:
         if canon:
             entry["canon"] = canon[0].strip()
         return entry
+
+    def _room_entry(self, part_path, reader, audio):
+        """The segments.json entry of a one-room Gusan Cloud part (kind "room"): its block is the transcript as it
+        stands (nobody labelled yet), its segments the live pieces placed in the recording - every one "them" until
+        a pass tells the voices apart. None when there is no transcript to stand for the part."""
+        text = (self._final_transcript or "").strip()
+        if not text:
+            return None
+        segments = []
+        if reader is not None:
+            try:
+                got = reader(audio, language=None, should_cancel=None, on_progress=None) or []
+            except Exception:
+                logger.warning("The live pieces of a one-room meeting could not be placed", exc_info=True)
+                got = []
+            for seg in got:
+                words = str((seg or {}).get("text") or "").strip()
+                if not words:
+                    continue
+                try:
+                    start, end = round(float(seg.get("start", 0.0)), 2), round(float(seg.get("end", 0.0)), 2)
+                except (TypeError, ValueError):
+                    continue
+                segments.append({"s": start, "e": end, "t": words, "src": "them", "spk": speaker_map.THEM})
+        seconds = len(audio) / float(diarization.SAMPLE_RATE) if audio is not None else 0.0
+        return {"audio": Path(part_path).name, "kind": "room", "seconds": round(seconds, 2), "text": text,
+                "done": False, "segments": segments}
 
     def _keep_segments(self):
         """Worker, right after transcript.txt: save this part's segments (added to
@@ -3157,11 +3195,43 @@ class MeetingCore:
         Uses nothing of the session's own meeting (a new one may be starting): the
         folder, and Privacy mode as it is NOW. ``status`` is the follow-up's PassStatus: its
         progress and its dict of finished voice prints (kept between the tries of one job)
-        go on to the pass."""
+        go on to the pass.
+
+        A Gusan Cloud meeting of a Pro account is told apart in the cloud first (cloud_speakers, 2.1.12: the speech
+        model's own speaker labels, the whole recording at once); when the cloud can't now, the local pass runs as
+        before - or, when that has nothing to do, the meeting says the cloud couldn't."""
+        cloud = self._cloud_speaker_pass(folder, should_cancel, status)
+        if cloud is not None:
+            return cloud
         return meeting_speakers.refine_meeting(
             folder, privacy=bool(self._cfg().get("privacy_mode")), status=status,
             should_cancel=should_cancel, names=self._speaker_names, **self._call_kw(folder),
             progress=getattr(status, "progress", None), resume=getattr(status, "resume", None))
+
+    def _cloud_speaker_pass(self, folder, should_cancel, status):
+        """Gusan Cloud's speaker pass for ``folder`` (cloud_speakers.refine), or None: the meeting doesn't want it, or
+        the cloud can't now and the local pass has something to do. Never raises."""
+        try:
+            import cloud_speakers
+        except Exception:
+            return None
+        try:
+            app = self.app
+            auth = getattr(app, "auth", None) if app is not None else None
+            cfg = self._cfg()
+            meta = meeting_store.load_meta(folder)
+            if not (cloud_speakers.wanted(meta, cfg, auth) and cloud_speakers.pending(meta)):
+                return None
+            api = cloud_speakers.Api(lambda: auth.get_access_token() if auth is not None else None)
+            return cloud_speakers.refine(folder, api=api, language=cloud_speakers.language_of(meta), status=status,
+                                         should_cancel=should_cancel)
+        except cloud_speakers.Unavailable as e:
+            logger.info("Speakers in Gusan Cloud: not now (%s)", e.code)
+        except Exception:
+            logger.warning("Speakers in Gusan Cloud failed", exc_info=True)
+        if meeting_speakers.refinable(folder):
+            return None                                   # the local pass tells the call apart, as before
+        return meeting_speakers.PassResult(meeting_speakers.PassResult.FAILED, meeting_speakers.R_CLOUD_FAILED)
 
     def _speakers_changed(self, folder):
         try:
@@ -3470,6 +3540,13 @@ class MeetingCore:
         locked and no refusal: while a recording or a dictation needs the computer it waits and
         says so. The re-read below is for the meetings that have to be read again."""
         folder_path = Path(folder)
+        if folder_path.is_dir() and self._wants_cloud_speakers(folder_path):
+            # A Gusan Cloud meeting of a Pro account: told apart in the cloud again (cloud_speakers), the same
+            # background pass with its banner - its words are Scribe's then, never a local re-read.
+            import cloud_speakers
+            cloud_speakers.ask_again(folder_path)
+            self._followup.enqueue(str(folder_path), first=True)
+            return True, "", ""
         if folder_path.is_dir() and meeting_speakers.refinable(folder_path):
             self._followup.enqueue(str(folder_path), first=True)       # (already queued or running: fine)
             return True, "", ""
@@ -3611,6 +3688,16 @@ class MeetingCore:
                 self._write_meta(notices=self.notices())
             except Exception:
                 pass
+
+    def _wants_cloud_speakers(self, folder):
+        """Is ``folder`` a meeting Gusan Cloud tells the speakers of apart (cloud_speakers.wanted)? Never raises."""
+        try:
+            import cloud_speakers
+            app = self.app
+            return cloud_speakers.wanted(meeting_store.load_meta(folder), self._cfg(),
+                                         getattr(app, "auth", None) if app is not None else None)
+        except Exception:
+            return False
 
     def _identify_cloud_words(self, folder):
         """Identify speakers on a meeting whose words came from a cloud engine (a Live Assistant

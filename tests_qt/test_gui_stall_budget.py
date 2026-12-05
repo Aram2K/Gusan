@@ -107,6 +107,7 @@ def test_the_speaker_pass_does_not_freeze_the_window(qapp, tmp_path, monkeypatch
     monkeypatch.setenv("TRANSCRIBE_APP_DATA_DIR", str(tmp_path / "appdata"))
     monkeypatch.setenv("PYTHONPATH", str(stubs) + os.pathsep + os.environ.get("PYTHONPATH", ""))
     monkeypatch.setenv("FAKE_SHERPA_HOLD_S", "2.5")
+    monkeypatch.setenv("GUSAN_DIARIZE_ENGINE", "sherpa")          # the fake is sherpa's all-in-one engine
     monkeypatch.delenv("GUSAN_DIARIZE_IN_PROCESS", raising=False)
     monkeypatch.setattr(diarization, "is_available", lambda: True)
 

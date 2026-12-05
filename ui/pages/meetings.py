@@ -174,6 +174,7 @@ _SETTING_KEYS = {
     ASK_KEY, LINK_ONLY_KEY, CONSENT_KEY, "notion_api_key", "notion_parent_page", "notion_auth_mode",
     "notion_workspace_name", "notion_parent_title", "notion_auto_send", "notion_reconnect",
     "live_assist_hotkey", "live_assist_private", "google_oauth_client_id", "google_oauth_client_secret",
+    "ai_share",                                         # AI assistants (ui/pages/ai_assistants_card.py)
     # Transcribes with (ui.pages.live_speech, meeting=True)
     "meeting_speech_model", "mix_languages", "admin_tier_override", "google_api_key", "mistral_api_key",
     # Live captions (captions.py)
@@ -543,6 +544,12 @@ class MeetingsPage(QWidget):
         if refresh:
             self.list_view.refresh()
 
+    def on_reselect(self):
+        """Meetings clicked in the sidebar while this page is shown: a meeting's page goes back to the list (what
+        its "< Meetings" link does)."""
+        if self._view == "notes":
+            self.show_list()
+
     def show_live(self):
         self._show("live")
         self.live_view.sync()
@@ -580,6 +587,7 @@ class MeetingsPage(QWidget):
         self.calendar()
         self.downloads()
         self.forget_vanished_notes()
+        self.list_view.ai_card.on_open()
         phase = self.phase()
         folder = opts.get("folder") or opts.get("meeting")      # Live Assistant's Past sessions send meeting=
         view = opts.get("view")
@@ -647,6 +655,7 @@ class MeetingsPage(QWidget):
 
     def refresh_account(self):
         self.list_view.sync_settings()
+        self.list_view.ai_card.on_open()             # (another account: its own switch and assistants)
         self.list_view.refresh()
         if self._view == "notes":
             self.notes_view.render()
@@ -849,10 +858,14 @@ class ListView(QWidget):
         # Beside the list: the meeting's settings and, under them, the captions' own card (founder 2026-11-14:
         # "a section a bit as itself").
         self.rail = MeetingRail(page, self)
+        # Under it: AI assistants (the Gusan connector: your meetings in Claude, ChatGPT and more; 2.1.12).
+        from ui.pages.ai_assistants_card import AiAssistantsCard
+        self.ai_card = AiAssistantsCard(page, self)
         side = QVBoxLayout()
         side.setContentsMargins(0, 0, 0, 0)
         side.setSpacing(16)
         side.addWidget(self.rail)
+        side.addWidget(self.ai_card)
         side.addWidget(self.rail.captions)
         side.addStretch(1)
         body.addLayout(side)
@@ -893,6 +906,7 @@ class ListView(QWidget):
     def sync_settings(self):
         self.start_card.sync_settings()
         self.rail.sync_settings()
+        self.ai_card.sync()
 
     def tick(self):
         self.start_card.sync_default()

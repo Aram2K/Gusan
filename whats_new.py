@@ -28,6 +28,20 @@ KINDS = {
 }
 
 NOTES = (
+    ("2.1.12", (
+        ("new", "Your meetings in Claude and ChatGPT",
+         "Turn it on in the AI assistants card on Meetings, then ask your assistant about any meeting."),
+        ("new", "Edit the AI notes",
+         "Click the notes to change, add or remove a line. Click a meeting's name to rename it."),
+        ("new", "Speakers by Gusan Cloud",
+         "Pro: speakers told apart in the cloud after the notes, named from introductions."),
+        ("better", "Room meetings are ready sooner",
+         "The notes come first and the speakers follow a moment later."),
+        ("better", "Sharper speakers on your computer",
+         "People sharing one room are told apart far more accurately, and faster."),
+        ("fixed", "Meetings in the sidebar",
+         "Clicking it while a meeting is open takes you back to the list."),
+    )),
     ("2.1.11", (
         ("new", "Dark mode",
          "Gusan follows your computer's light or dark look. Pick one yourself in Settings."),

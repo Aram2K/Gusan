@@ -160,7 +160,16 @@ def move_to_trash(folder, now=None):
         except OSError:
             pass
         raise _classify(e)
+    _changed(p)
     return _made(token, p.name, box)
+
+
+def _changed(folder):
+    try:
+        import meeting_store
+        meeting_store.changed(folder)
+    except Exception:
+        logger.debug("meeting change not told", exc_info=True)
 
 
 def _box(trashed_or_token):
@@ -194,6 +203,7 @@ def restore(trashed):
             empty.rmdir()
         except OSError:
             pass
+    _changed(dest)
     return dest
 
 

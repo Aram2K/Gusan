@@ -36,7 +36,7 @@ SECTION_SPEAKERS, SECTION_ATTENDEES = "Speakers", "Attendees"     # (said only w
 TYPE_A_NAME = "Type a name"
 OFFER_TEXT = "Update notes with these names"
 HINT = {speaker_map.BY_SCREEN: "Named from the call's screen", speaker_map.BY_AUTO: "Named automatically",
-        speaker_map.BY_CALENDAR: "Named from the invite"}
+        speaker_map.BY_CALENDAR: "Named from the invite", speaker_map.BY_HEARD: "Named from what was said"}
 FAILED = "Couldn't rename this speaker."
 
 

@@ -378,10 +378,9 @@ def test_the_cloud_item_is_the_fast_profile_whatever_the_old_provider_says(page_
 # ── Try it: a rich paste ─────────────────────────────────────────────────────
 def test_practice_box_takes_the_html_of_a_smart_action(page_for):
     page = page_for(live_app("free"))
-    card = page.example("To-do list")
-    card.try_button.click()
-    box = card.practice
-    assert box.accessibleName() == "To-do list practice box"
+    page.try_example(1)                                                     # To-do
+    box = page.practice
+    assert box.accessibleName() == "Practice box"
     assert box.placeholderText() == "Press Alt + S and say it."
     import rich_text
     md = "- [ ] Call David\n- [ ] Book the room"
@@ -393,15 +392,15 @@ def test_practice_box_takes_the_html_of_a_smart_action(page_for):
     box.clear()
     box.paste_rich("just words")                                            # plain: as is
     assert box.toPlainText() == "just words"
-    card.try_button.click()
-    assert not card.practicing() and box.toPlainText() == ""
+    page.try_button.click()
+    assert not page.practicing() and box.toPlainText() == ""
 
 
 def test_practice_placeholder_without_a_shortcut(page_for):
     page = page_for(live_app("pro", smart_actions_hotkey=""))
-    card = page.example("Email")
-    card.try_button.click()
-    assert card.practice.placeholderText() == "Set a shortcut, then say it."
+    page.try_button.click()
+    assert page.practice.placeholderText() == "Set a shortcut, then say it."
+    assert page.demo.keys == [] and page.demo.scene().steps("")[0] == "Press your shortcut and say it"
 
 
 # ── Live Assistant names Smart Actions on a clash ────────────────────────────
