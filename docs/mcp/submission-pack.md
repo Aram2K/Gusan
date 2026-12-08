@@ -83,10 +83,12 @@ The server also has `resources/list` and `prompts/list`, both empty. The server 
 | Icon | `assets/icon_1024.png` (or `icon_512.png`). Format and size aren't documented; see §5 |
 | URL slug (permanent) | `gusan` |
 
-Description to paste (about 1,100 characters):
+Description to paste (about 1,250 characters):
 
 ```
 Gusan is a voice typing and meeting notes app for Windows and Mac. It records meetings without a bot and writes notes from them. This connector lets you ask about your Gusan meetings in plain words.
+
+Gusan doesn't announce itself in the call, so tell the other people in the meeting that you're recording, and get their consent where the law requires it. Before you record, Gusan reminds you to do this and gives you a short message to paste into the call chat.
 
 Ask things like:
 - "What did we decide about pricing last week?"
@@ -207,7 +209,7 @@ I'll add it when the founder has the token.
       "interface": {
         "displayName": "Gusan",
         "shortDescription": "Search your meeting notes",
-        "longDescription": "Gusan is a voice typing and meeting notes app for Windows and Mac. It records meetings without a bot and writes notes from them. With Gusan in ChatGPT you can ask about your meetings in plain words: what was decided, who said what, and what the action items are.\n\nHow it works: in the Gusan app, open Meetings and turn on the AI assistants switch. Gusan keeps a copy of each meeting's title, date, length, language, people, notes, your own typed notes and transcript in your Gusan account. Audio is never copied. Then connect Gusan here and sign in with your Gusan account.\n\nGusan in ChatGPT only reads. It can search and read your meetings and see your Gusan account and usage. It can't change or delete anything. Turning the switch off in Gusan deletes the copy and disconnects ChatGPT.",
+        "longDescription": "Gusan is a voice typing and meeting notes app for Windows and Mac. It records meetings without a bot and writes notes from them. With Gusan in ChatGPT you can ask about your meetings in plain words: what was decided, who said what, and what the action items are.\n\nGusan doesn't announce itself in the call, so tell the other people in the meeting that you're recording, and get their consent where the law requires it. Before you record, Gusan reminds you to do this and gives you a short message to paste into the call chat.\n\nHow it works: in the Gusan app, open Meetings and turn on the AI assistants switch. Gusan keeps a copy of each meeting's title, date, length, language, people, notes, your own typed notes and transcript in your Gusan account. Audio is never copied. Then connect Gusan here and sign in with your Gusan account.\n\nGusan in ChatGPT only reads. It can search and read your meetings and see your Gusan account and usage. It can't change or delete anything. Turning the switch off in Gusan deletes the copy and disconnects ChatGPT.",
         "developerName": "<the verified developer name>",
         "category": "Productivity",
         "websiteURL": "https://gusan.aibuben.xyz/",
