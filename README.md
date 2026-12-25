@@ -83,6 +83,8 @@ Gusan lists models by their real names and recommends one for your computer duri
 
 Smart Actions, meeting notes and the Live Assistant can also run on a local AI model (Qwen, Gemma) instead of the cloud. On a PC with an NVIDIA graphics card, an optional download makes transcription much faster.
 
+How the models compare, with every score: **[model benchmark](docs/benchmark/README.md)**.
+
 ## Run from source
 
 Needs Python 3.11 to 3.13, Windows or macOS, and a microphone. On a Mac, first run `xcode-select --install` and `brew install portaudio`.
