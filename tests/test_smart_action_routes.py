@@ -106,6 +106,8 @@ globalThis.setTimeout = (fn, ms, ...a) => {
 globalThis.clearTimeout = (id) => { active.delete(id); realClearTimeout(id); };
 
 const out = {};
+// A request that is never answered is ended by AbortSignal.timeout, whose timer does not keep Node running.
+setInterval(() => {}, 1000);
 for (let i = 0; i < scenarios.length; i++) {
   const sc = scenarios[i];
   const ENV = { SUPABASE_URL: "http://x", SUPABASE_ANON_KEY: "k", ...sc.env };
@@ -162,6 +164,11 @@ Object.assign(console, realLog);
 // at once cuts the answer at 64 KiB (Windows pipes don't).
 process.stdout.write(JSON.stringify(out), () => process.exit(0));
 """
+
+def undated(messages):
+    """The messages without the line that says what day it is (the server adds it to what a person asks in words)."""
+    return json.loads(re.sub(r"\\n\\nToday is \w+,? \d+ \w+ \d{4}\. Use it only when .*?otherwise\.", "", json.dumps(messages)))
+
 
 MSG = [{"role": "system", "content": "You rewrite text."}, {"role": "user", "content": "hello there"}]
 SHOT = [{"role": "system", "content": "Answer from the screen."},
@@ -496,7 +503,8 @@ class TestSmartActionRoutes(unittest.TestCase):
         self.assertEqual(b, {"model": "gpt-5.4-mini", "messages": MSG, "max_completion_tokens": 300,
                              "stream": False, "reasoning_effort": "none"})
         b = self.openai_body(live)
-        self.assertEqual(b, {"model": "gpt-5.4-nano", "messages": MSG, "max_completion_tokens": 300,
+        self.assertIn("Today is ", b["messages"][0]["content"])
+        self.assertEqual(dict(b, messages=undated(b["messages"])), {"model": "gpt-5.4-nano", "messages": MSG, "max_completion_tokens": 300,
                              "stream": True, "reasoning_effort": "none"})
         b = self.openai_body(notes)
         self.assertEqual(b, {"model": "gpt-4.1", "messages": MSG, "max_completion_tokens": 300, "stream": False,
@@ -615,7 +623,7 @@ class TestSmartActionRoutes(unittest.TestCase):
     # ── screenshots ────────────────────────────────────────────────────────
     def test_screenshots_pass_through_to_openai_unchanged(self):
         for res in self.sc("image"):
-            self.assertEqual(self.openai_body(res)["messages"], SHOT)
+            self.assertEqual(undated(self.openai_body(res)["messages"]), SHOT)
             self.assertEqual(res["status"], 200)
         live = self.sc("image")[0]
         self.assertIn("data:image/png;base64,QUJD", json.dumps(self.openai_body(live)["messages"]))

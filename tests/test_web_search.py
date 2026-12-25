@@ -92,7 +92,7 @@ def test_actions_only_questions_opt_in(mode):
 
 
 def test_server_contract():
-    src = SERVER.read_text()
+    src = SERVER.read_text(encoding="utf-8")
     for name in ("Linkup_web", "LINKUP_API_KEY", "LINKUP_KEY", "LINKUP_TOKEN", "LINKUP_TIMEOUT_MS", "LINKUP_DEPTH", "LINKUP_DECIDE_TIMEOUT_MS"):
         assert name in src
     assert '["Linkup_web", "LINKUP_API_KEY", "LINKUP_KEY", "LINKUP_TOKEN"]' in src
@@ -116,11 +116,20 @@ def test_meeting_chat_baseline_has_no_web_exception():
     assert "web results" not in messages[0]["content"]
 
 
+def _ts_runner():
+    """What runs TypeScript here: Deno, or a Node that strips types (22.6+)."""
+    if shutil.which("deno"):
+        return [shutil.which("deno"), "run", "--allow-all"]
+    from tests.test_smart_action_routes import _node_can_strip_types
+    node = _node_can_strip_types()
+    if not node:
+        pytest.skip("neither Deno nor a recent Node")
+    return [node, "--experimental-strip-types", "--no-warnings"]
+
+
 def test_heuristic_runtime(tmp_path):
-    deno = shutil.which("deno")
-    if not deno:
-        pytest.skip("Deno unavailable")
-    src = SERVER.read_text()
+    run_ts = _ts_runner()
+    src = SERVER.read_text(encoding="utf-8")
     fn = re.search(r'export function webSearchQuery\(question: string\): string \{.*?\n\}', src, re.S).group(0)
     cases = {"": False, "hi": False, "Summarize what we agreed": False,
              "What is Acme?": True, "Who is the CEO of Acme?": True,
@@ -136,20 +145,18 @@ def test_heuristic_runtime(tmp_path):
              "Who is the current US president?": True,
              "Can you summarize the current project discussion?": False}
     script = tmp_path / "heuristic.mts"
-    script.write_text(fn + "\nconsole.log(JSON.stringify(" + json.dumps(list(cases)) + ".map(webSearchQuery)));")
-    out = subprocess.run([deno, "run", str(script)], capture_output=True, text=True)
+    script.write_text(fn + "\nconsole.log(JSON.stringify(" + json.dumps(list(cases)) + ".map(webSearchQuery)));", encoding="utf-8")
+    out = subprocess.run([*run_ts, str(script)], capture_output=True, text=True, encoding="utf-8")
     assert out.returncode == 0, out.stderr
     assert [bool(v) for v in json.loads(out.stdout)] == list(cases.values())
 
 
 def test_web_decisions_deno(tmp_path):
-    deno = shutil.which("deno")
-    if not deno:
-        pytest.skip("Deno unavailable")
-    src = SERVER.read_text()
+    run_ts = _ts_runner()
+    src = SERVER.read_text(encoding="utf-8")
     functions = src[src.index("export function webSearchQuery"):src.index("type WebResult")]
     script = tmp_path / "decisions.ts"
-    script.write_text(functions + r'''
+    script.write_text(encoding="utf-8", data="const LINKUP_TIMEOUT_MS = 2500, LINKUP_DEPTH = \"flash\";\n" + functions + r'''
 function equal(a: unknown, b: unknown) {
   if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(JSON.stringify({actual:a, expected:b}));
 }
@@ -241,7 +248,7 @@ for (const q of ["", " hi ", "short?"]) {
 }
 console.log("Deno web decision regressions passed");
 ''')
-    out = subprocess.run([deno, "run", str(script)], capture_output=True, text=True, timeout=20)
+    out = subprocess.run([*run_ts, str(script)], capture_output=True, text=True, encoding="utf-8", timeout=20)
     assert out.returncode == 0, out.stderr
     assert "Deno web decision regressions passed" in out.stdout
 
@@ -254,16 +261,14 @@ console.log("Deno web decision regressions passed");
 ])
 def test_server_linkup_runtime(tmp_path, stream, parts, keys):
     from tests.test_smart_action_routes import HARNESS, STUB_SUPABASE, STUB_ANTHROPIC, req
-    deno = shutil.which("deno")
-    if not deno:
-        pytest.skip("Deno unavailable")
-    src = SERVER.read_text()
+    run_ts = _ts_runner()
+    src = SERVER.read_text(encoding="utf-8")
     src = re.sub(r'from "https://esm\.sh/@supabase/supabase-js@2"', 'from "./stub_supabase.mjs"', src)
     src = re.sub(r'from "npm:@anthropic-ai/sdk@[\d.]+"', 'from "./stub_anthropic.mjs"', src)
     src = src.replace("Deno.", "globalThis.__testDeno.")
-    (tmp_path / "proxy.mts").write_text(src)
-    (tmp_path / "stub_supabase.mjs").write_text(STUB_SUPABASE)
-    (tmp_path / "stub_anthropic.mjs").write_text(STUB_ANTHROPIC)
+    (tmp_path / "proxy.mts").write_text(src, encoding="utf-8")
+    (tmp_path / "stub_supabase.mjs").write_text(STUB_SUPABASE, encoding="utf-8")
+    (tmp_path / "stub_anthropic.mjs").write_text(STUB_ANTHROPIC, encoding="utf-8")
     harness = HARNESS.replace('const text = r.empty', '''if (body?.max_completion_tokens === 60 || body?.max_tokens === 60) {
       return new Response(JSON.stringify({choices:[{message:{content:r.decision ?? "garbage"}}]}));
     }
@@ -313,12 +318,12 @@ def test_server_linkup_runtime(tmp_path, stream, parts, keys):
                 request["body"][key] = request.pop(key)
     harness = harness.replace('if (host === "other") return',
         'if (host === "other" && r.empty_results) return new Response(JSON.stringify({results: []}));\n    if (host === "other") return')
-    (tmp_path / "harness.mjs").write_text('import process from "node:process";\n' + harness)
+    (tmp_path / "harness.mjs").write_text('import process from "node:process";\n' + harness, encoding="utf-8")
     scenarios = [{"id": "web", "env": {"OPENAI_TOKEN": "test-openai", "LINKUP_DECIDE_TIMEOUT_MS": "300", **keys}, "requests": requests},
                  {"id": "no_key", "env": {"OPENAI_TOKEN": "test-openai"}, "requests": [requests[7]]}]
-    (tmp_path / "scenarios.json").write_text(json.dumps(scenarios))
-    out = subprocess.run([deno, "run", "--allow-all", str(tmp_path / "harness.mjs"),
-                          tmp_path.as_uri(), str(tmp_path / "scenarios.json")], capture_output=True, text=True, timeout=30)
+    (tmp_path / "scenarios.json").write_text(json.dumps(scenarios), encoding="utf-8")
+    out = subprocess.run([*run_ts, str(tmp_path / "harness.mjs"),
+                          tmp_path.as_uri(), str(tmp_path / "scenarios.json")], capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert out.returncode == 0, out.stderr
     results = json.loads(out.stdout)
     (good, old, failed, no_question_live, no_question_chat, explicit, tagged, meeting_web,
@@ -332,14 +337,16 @@ def test_server_linkup_runtime(tmp_path, stream, parts, keys):
     sources = [{"title": "Example", "url": "https://example.com/news"}]
     assert action_api.parse_web_sources(good["sources"]) == sources
     upstream = next(c for c in calls if c["host"] == "openai" and c["body"].get("max_completion_tokens") != 60)
-    assert len(upstream["body"]["messages"]) == len(msg)
+    assert upstream["body"]["messages"][0]["role"] == "system"                      # told the results are its own search
+    assert "You searched the web for this request" in upstream["body"]["messages"][0]["content"]
+    assert len(upstream["body"]["messages"]) == len(msg) + 1
     content = upstream["body"]["messages"][-1]["content"]
     if parts:
         assert content[1:] == msg[0]["content"]
-        assert "Web search results (Linkup)" in content[0]["text"]
+        assert "Results of the web search you ran (Linkup) for " in content[0]["text"]
     else:
         assert content.endswith("\n\n" + msg[0]["content"])
-        assert content.startswith("Web search results (Linkup)")
+        assert content.startswith("Results of the web search you ran (Linkup) for ")
     assert not any("linkup.so" in c["url"] for c in old["calls"])
     assert action_api.parse_web_sources(failed["sources"]) == []
     for response in (no_question_live, no_question_chat):
@@ -355,10 +362,13 @@ def test_server_linkup_runtime(tmp_path, stream, parts, keys):
     assert "prefer the meeting transcript and notes" in system
     assert "Never invent meeting content or attribute web facts to the meeting" in system
     assert "Use only the supplied results for outside facts" in system
-    assert "Web search results (Linkup)" in meeting_upstream[-1]["content"]
+    assert "Results of the web search you ran (Linkup) for " in meeting_upstream[-1]["content"]
     for response in (meeting_off, meeting_failed, meeting_empty, results["no_key"][0]):
         sent = next(c for c in response["calls"] if c["host"] == "openai" and c["body"].get("max_completion_tokens") != 60)["body"]["messages"]
-        assert sent == meeting_messages
+        # search on and nothing found: told never to say it cannot browse; nothing else changes
+        note = "" if response is meeting_off else "\n\nWeb search is available for these requests."
+        assert sent[1:] == meeting_messages[1:] and sent[0]["content"].startswith(meeting_messages[0]["content"] + "\n\nToday is ") and note in sent[0]["content"]
+        assert ("Web search is" in sent[0]["content"]) == bool(note)
         assert action_api.parse_web_sources(response["sources"]) == []
     for response in (old, no_question_live, no_question_chat, results["no_key"][0], direct):
         assert not any(c["body"].get("max_completion_tokens") == 60 for c in response["calls"] if c["body"])
@@ -373,7 +383,7 @@ def test_server_linkup_runtime(tmp_path, stream, parts, keys):
         assert len(log) == 1
         info = json.loads(log[0].split("Linkup decision ")[1])
         assert info["source"] == source
-        assert set(info) == {"source", "classifier_ms", "search_ms", "results"}
+        assert set(info) - {"chars"} == {"source", "classifier_ms", "search_ms", "results"}   # chars: how long the request was, never its words
     classifier = [c for c in good["calls"] if c["host"] == "openai" and c["body"].get("max_completion_tokens") == 60]
     assert len(classifier) == 1
     assert classifier[0]["body"]["stream"] is False
@@ -493,15 +503,13 @@ def test_the_pill_says_searching_the_web_and_counts_the_sources():
 
 def test_classifier_live_discovery_deno(tmp_path):
     from tests.test_smart_action_routes import HARNESS, STUB_SUPABASE, STUB_ANTHROPIC, req
-    deno = shutil.which("deno")
-    if not deno:
-        pytest.skip("Deno unavailable")
-    src = SERVER.read_text()
+    run_ts = _ts_runner()
+    src = SERVER.read_text(encoding="utf-8")
     src = re.sub(r'from "https://esm\.sh/@supabase/supabase-js@2"', 'from "./stub_supabase.mjs"', src)
     src = re.sub(r'from "npm:@anthropic-ai/sdk@[\d.]+"', 'from "./stub_anthropic.mjs"', src)
-    (tmp_path / "proxy.mts").write_text(src.replace("Deno.", "globalThis.__testDeno."))
-    (tmp_path / "stub_supabase.mjs").write_text(STUB_SUPABASE)
-    (tmp_path / "stub_anthropic.mjs").write_text(STUB_ANTHROPIC)
+    (tmp_path / "proxy.mts").write_text(src.replace("Deno.", "globalThis.__testDeno."), encoding="utf-8")
+    (tmp_path / "stub_supabase.mjs").write_text(STUB_SUPABASE, encoding="utf-8")
+    (tmp_path / "stub_anthropic.mjs").write_text(STUB_ANTHROPIC, encoding="utf-8")
     harness = HARNESS.replace("globalThis.Deno =", "globalThis.__testDeno =")
     harness = harness.replace("const out = {};", "const signals = new WeakMap(); let signalCount = 0; const out = {};")
     harness = harness.replace("budget: active.size", "signal: init.signal ? (signals.get(init.signal) ?? (signals.set(init.signal, ++signalCount), signalCount)) : null, budget: active.size")
@@ -513,7 +521,7 @@ def test_classifier_live_discovery_deno(tmp_path):
       return new Response(JSON.stringify({choices:[{message:{content:'{"search":true,"query":"Acme size"}'}}]}));
     }
     const text = r.empty''')
-    (tmp_path / "harness.mjs").write_text('import process from "node:process";\n' + harness)
+    (tmp_path / "harness.mjs").write_text('import process from "node:process";\n' + harness, encoding="utf-8")
     env = {"LIVE_LLM_URL": "https://live.test", "LIVE_LLM_TOKEN": "test-live", "Linkup_web": "test-linkup",
            "LINKUP_DECIDE_TIMEOUT_MS": "300"}
     question = req("live_assist", messages=[{"role": "user", "content": "Private notes"}])
@@ -527,9 +535,9 @@ def test_classifier_live_discovery_deno(tmp_path):
          "behave": {"live": [{"stall": True}, {}]}},
         {"id": "no_route", "env": {"Linkup_web": "test-linkup"}, "requests": [latest]},
     ]
-    (tmp_path / "scenarios.json").write_text(json.dumps(scenarios))
-    out = subprocess.run([deno, "run", "--allow-all", str(tmp_path / "harness.mjs"),
-                          tmp_path.as_uri(), str(tmp_path / "scenarios.json")], capture_output=True, text=True, timeout=30)
+    (tmp_path / "scenarios.json").write_text(json.dumps(scenarios), encoding="utf-8")
+    out = subprocess.run([*run_ts, str(tmp_path / "harness.mjs"),
+                          tmp_path.as_uri(), str(tmp_path / "scenarios.json")], capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert out.returncode == 0, out.stderr
     results = json.loads(out.stdout)
     first, cached = results["cold"]
@@ -598,8 +606,8 @@ def test_the_server_gives_each_depth_its_time_pages_and_reading_and_the_answer_i
     assert "deep: { ms: 60000, results: 8, chars: 1500 }" in source
     assert "body: JSON.stringify({ q: query, depth, outputType: \"searchResults\", maxResults: limits.results })" in source
     assert "signal: AbortSignal.timeout(limits.ms)" in source
-    sources_at = source.index("const sources = web.results.map(")
-    assert source.index("const startedAt = Date.now();", sources_at) > sources_at   # the answer's clock starts after
+    # the answer's own clock starts when the answer is asked for, not before the search
+    assert re.search(r"async function answerWith\(messages: unknown\[\]\): Promise<ChainAnswer> \{\s+const startedAt = Date\.now\(\);", source)
     # the AI check: GPT-5.4 nano first, no wait for the self-hosted model's discovery, 0.7 s
     assert "const route = OPENAI_KEY ? openaiRoute(OPENAI_LIVE_MODEL" in source
     assert "const knownLiveModel = !OPENAI_KEY && LIVE_URL" in source
@@ -620,8 +628,8 @@ def test_without_web_results_the_answer_never_says_it_cannot_browse():
     on and nothing attached, or search off, the model is told never to say so - and, when off, that it can be
     turned on in Gusan."""
     source = SERVER.read_text(encoding="utf-8")
-    assert 'searchOn && (body.mode === "smart_auto" || body.mode === "live_assist" || body.mode === "meeting_chat")' in source
-    assert 'searchOff && (body.mode === "smart_auto" || body.mode === "live_assist")' in source
-    assert "const searchOff = body.web_search === false;" in source      # an older app (no field): unchanged
+    assert 'on && (body.mode === "smart_auto" || body.mode === "live_assist" || body.mode === "meeting_chat")' in source
+    assert 'off && (body.mode === "smart_auto" || body.mode === "live_assist")' in source
+    assert "off = body.web_search === false;" in source      # an older app (no field): unchanged
     assert "Web search is turned off in Gusan for these answers." in source
     assert "can be turned on in Gusan (Search the web)" in source
