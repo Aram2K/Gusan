@@ -8,24 +8,24 @@ Last run: 2026-12-25. Every score is in [scores.json](scores.json), older runs i
 
 Mistakes in 100 words, and how long a short dictation takes to come back. 61 clips of generated voices in 9 languages.
 
-| Model | Maker | Mistakes | Wait |
-| :-- | --: | --: | --: |
-| Scribe v3 ● | ElevenLabs | 2.0 | 0.38 s |
-| GPT-4o Transcribe ● | OpenAI | 2.4 | 0.51 s |
-| GPT-4o mini Transcribe ● | OpenAI | 2.6 | 0.42 s |
-| GPT Transcribe ● | OpenAI | 3.1 | 0.47 s |
-| Solaria 3 ● | Gladia | 3.3 |  |
-| Voxtral Small 3.1 | Mistral | 3.3 | 0.55 s |
-| Parakeet v2 | NVIDIA, open, on your own computer | 3.5 |  |
-| Scribe v2 ● | ElevenLabs | 3.5 | 0.37 s |
-| Voxtral Mini 3.1 | Mistral | 4.0 | 0.28 s |
-| Ink Preview | Cartesia | 4.6 |  |
-| Voxtral Mini ● | Mistral | 4.8 | 0.30 s |
-| Ink Whisper ● | Cartesia | 5.3 | 0.23 s |
-| Ink 2 | Cartesia | 5.3 |  |
-| Whisper Large v3 Turbo ● | OpenAI, open, on your own computer | 5.5 |  |
-| Solaria-1 ● | Gladia | 5.7 |  |
-| Whisper Base ● | OpenAI, open, on your own computer | 11.0 |  |
+| Model | Maker | Mistakes | Wait | An hour costs |
+| :-- | --: | --: | --: | --: |
+| Scribe v3 ● | ElevenLabs | 2.0 | 0.38 s | $0.20 |
+| GPT-4o Transcribe ● | OpenAI | 2.4 | 0.51 s | $0.36 |
+| GPT-4o mini Transcribe ● | OpenAI | 2.6 | 0.42 s | $0.18 |
+| GPT Transcribe ● | OpenAI | 3.1 | 0.47 s | $0.27 |
+| Solaria 3 ● | Gladia | 3.3 |  | €0.17 |
+| Voxtral Small 3.1 | Mistral | 3.3 | 0.55 s | $0.24 |
+| Parakeet v2 | NVIDIA, open, on your own computer | 3.5 |  | free |
+| Scribe v2 ● | ElevenLabs | 3.5 | 0.37 s | $0.20 |
+| Voxtral Mini 3.1 | Mistral | 4.0 | 0.28 s | $0.21 |
+| Ink Preview | Cartesia | 4.6 |  |  |
+| Voxtral Mini ● | Mistral | 4.8 | 0.30 s |  |
+| Ink Whisper ● | Cartesia | 5.3 | 0.23 s |  |
+| Ink 2 | Cartesia | 5.3 |  | $0.40 |
+| Whisper Large v3 Turbo ● | OpenAI, open, on your own computer | 5.5 |  | free |
+| Solaria-1 ● | Gladia | 5.7 |  | €0.28 |
+| Whisper Base ● | OpenAI, open, on your own computer | 11.0 |  | free |
 
 ## Speech, by language
 
@@ -93,49 +93,49 @@ The open models may have learned from part of these recordings: Common Voice abo
 
 24 spoken requests (write, translate, shorten, list) with one right answer each.
 
-| Model | Right | Finished in |
-| :-- | --: | --: |
-| DeepSeek V4.1 Flash Fast ● | 100% | 0.46 s |
-| DeepSeek V4.1 Flash ● | 100% | 0.61 s |
-| Claude Haiku 5.5 ● | 100% | 0.81 s |
-| GPT-5.4 nano ● | 100% | 0.94 s |
-| Mistral 5 Flash | 100% | 1.29 s |
-| GPT-5.4 mini ● | 96% | 0.95 s |
-| GPT-6 Luna | 96% | 1.01 s |
-| Mistral Small ● | 88% | 0.62 s |
+| Model | Right | Finished in | A million tokens, in / out |
+| :-- | --: | --: | --: |
+| DeepSeek V4.1 Flash Fast ● | 100% | 0.46 s | $0.50 / $2.00 |
+| DeepSeek V4.1 Flash ● | 100% | 0.61 s |  |
+| Claude Haiku 5.5 ● | 100% | 0.81 s | $0.10 / $0.50 |
+| GPT-5.4 nano ● | 100% | 0.94 s | $0.20 / $1.25 |
+| Mistral 5 Flash | 100% | 1.29 s | $0.21 / $0.60 |
+| GPT-5.4 mini ● | 96% | 0.95 s | $0.75 / $4.50 |
+| GPT-6 Luna | 96% | 1.01 s | $0.10 / $0.50 |
+| Mistral Small ● | 88% | 0.62 s | $0.15 / $0.60 |
 
 ## Questions about a meeting
 
 31 questions about 6 made-up meetings: how many answers are right, when the first word shows and when the answer is complete.
 
-| Model | Right | First word | Complete |
-| :-- | --: | --: | --: |
-| DeepSeek V4.1 Flash Fast ● | 100% | 0.34 s | 0.41 s |
-| Mistral Small ● | 100% | 0.33 s | 0.50 s |
-| DeepSeek V4.1 Flash ● | 100% | 0.47 s | 0.69 s |
-| GPT-5.4 mini ● | 100% | 0.60 s | 0.75 s |
-| GPT-6 Luna | 100% | 0.55 s | 0.76 s |
-| Claude Haiku 5.5 ● | 100% | 0.57 s | 0.93 s |
-| GPT-4.1 ● | 100% | 0.67 s | 1.13 s |
-| Claude Sonnet 5.5 ● | 100% | 0.73 s | 1.83 s |
-| Mistral 5 Flash | 97% | 0.90 s | 1.19 s |
-| GPT-5.4 nano ● | 94% | 0.43 s | 0.67 s |
+| Model | Right | First word | Complete | 1,000 answers cost |
+| :-- | --: | --: | --: | --: |
+| DeepSeek V4.1 Flash Fast ● | 100% | 0.34 s | 0.41 s | $2.69 |
+| Mistral Small ● | 100% | 0.33 s | 0.50 s | $0.80 |
+| DeepSeek V4.1 Flash ● | 100% | 0.47 s | 0.69 s |  |
+| GPT-5.4 mini ● | 100% | 0.60 s | 0.75 s | $3.81 |
+| GPT-6 Luna | 100% | 0.55 s | 0.76 s | $0.50 |
+| Claude Haiku 5.5 ● | 100% | 0.57 s | 0.93 s | $0.78 |
+| GPT-4.1 ● | 100% | 0.67 s | 1.13 s | $10.07 |
+| Claude Sonnet 5.5 ● | 100% | 0.73 s | 1.83 s | $16.25 |
+| Mistral 5 Flash | 97% | 0.90 s | 1.19 s | $1.10 |
+| GPT-5.4 nano ● | 94% | 0.43 s | 0.67 s | $1.03 |
 
 ## Meeting notes
 
 Notes of the same 6 meetings: how many of the key points (decisions, tasks, numbers, open questions) are in them, and how long until they are done.
 
-| Model | Key points kept | Done in |
-| :-- | --: | --: |
-| DeepSeek V4.1 Flash Fast ● | 100% | 2.8 s |
-| DeepSeek V4.1 Flash ● | 100% | 7.0 s |
-| GPT-6 Luna | 100% | 7.9 s |
-| Claude Sonnet 5.5 ● | 100% | 10.3 s |
-| GPT-5.4 mini ● | 98% | 5.1 s |
-| Claude Haiku 5.5 ● | 98% | 6.0 s |
-| Mistral Small ● | 98% | 6.6 s |
-| GPT-4.1 ● | 96% | 11.4 s |
-| GPT-5.4 nano ● | 93% | 6.8 s |
+| Model | Key points kept | Done in | 100 notes cost |
+| :-- | --: | --: | --: |
+| DeepSeek V4.1 Flash Fast ● | 100% | 2.8 s | $0.48 |
+| DeepSeek V4.1 Flash ● | 100% | 7.0 s |  |
+| GPT-6 Luna | 100% | 7.9 s | $0.10 |
+| Claude Sonnet 5.5 ● | 100% | 10.3 s | $3.03 |
+| GPT-5.4 mini ● | 98% | 5.1 s | $0.78 |
+| Claude Haiku 5.5 ● | 98% | 6.0 s | $0.15 |
+| Mistral Small ● | 98% | 6.6 s | $0.13 |
+| GPT-4.1 ● | 96% | 11.4 s | $1.81 |
+| GPT-5.4 nano ● | 93% | 6.8 s | $0.24 |
 
 ## Knowing when to search the web
 
@@ -153,6 +153,7 @@ Notes of the same 6 meetings: how many of the key points (decisions, tasks, numb
 - Every model gets the same clip or the same request, once, with its normal settings. Thinking is switched off where it can be.
 - Mistakes = words wrong, missing or added, in 100 words. Capitals and punctuation are not counted.
 - Times are what Gusan's server waits, the middle one of all the requests. They change with the hour.
+- Prices are the makers' own list prices on 2026-12-25, without discounts. Costs of answers and notes use the tokens each model really used here. Empty: no public price found.
 - “Everyday talk”, the dictations, requests and meetings are our own material, written for this test. Small sets: read them as a direction, not as proof.
 - We make Gusan, so check us: the public sets below are open to everyone.
 
