@@ -2,7 +2,7 @@
 
 How the AI models used by [Gusan](https://gusan.aibuben.xyz), and others we tried, do on the same tests. ● = in Gusan today. **Bold** = best.
 
-Last run: 2026-12-25. Every score is in [scores.json](scores.json), older runs included.
+Last run: 2026-12-27. Every score is in [scores.json](scores.json), older runs included.
 
 ## Speech, everyday talk
 
@@ -17,7 +17,7 @@ Mistakes in 100 words, and how long a short dictation takes to come back. 61 cli
 | Solaria 3 ● | Gladia | 3.3 |  | €0.17 |
 | Voxtral Small 3.1 | Mistral | 3.3 | 0.55 s | $0.24 |
 | Parakeet v2 | NVIDIA, open, on your own computer | 3.5 |  | free |
-| Scribe v2 ● | ElevenLabs | 3.5 | 0.37 s | $0.20 |
+| Scribe v2 | ElevenLabs | 3.5 | 0.37 s | $0.20 |
 | Voxtral Mini 3.1 | Mistral | 4.0 | 0.28 s | $0.21 |
 | Ink Preview | Cartesia | 4.6 |  |  |
 | Voxtral Mini ● | Mistral | 4.8 | 0.30 s |  |
@@ -31,7 +31,7 @@ Mistakes in 100 words, and how long a short dictation takes to come back. 61 cli
 
 Mistakes in 100 words on [FLEURS](https://huggingface.co/datasets/google/fleurs): real people reading aloud (letters for Chinese and Japanese). 16 clips a language, 60 for Armenian: differences under about 3 mean little. Empty: the model does not take the language; can't: more than 60 wrong.
 
-| Language | Scribe v3 ● | Scribe v2 ● | GPT Transcribe ● | GPT-4o Transcribe ● | Voxtral Mini ● | Solaria 3 ● | Solaria-1 ● | Ink Whisper ● |
+| Language | Scribe v3 ● | Scribe v2 | GPT Transcribe ● | GPT-4o Transcribe ● | Voxtral Mini ● | Solaria 3 ● | Solaria-1 ● | Ink Whisper ● |
 | :-- | --: | --: | --: | --: | --: | --: | --: | --: |
 | English | 4.5 | 4.7 | 3.1 | **2.5** | 4.2 | 3.3 | 6.1 | 5.0 |
 | French | 5.5 | **3.3** | 6.6 | 5.3 | 8.4 | 6.9 | 8.6 | 8.6 |
@@ -60,17 +60,36 @@ Mistakes in 100 words on 600 recordings of real people: 300 from FLEURS, 300 fro
 | Model | Runs | All | FLEURS | Common Voice |
 | :-- | --: | --: | --: | --: |
 | Scribe v3 ● | cloud | **5.6** | **4.9** | 7.5 |
-| Scribe v2 ● | cloud | 6.5 | 5.6 | 9.0 |
+| Scribe v2 | cloud | 6.5 | 5.6 | 9.0 |
 | Lapillus-v2 with its language model | open, on your own computer | 8.3 | 9.6 | 4.7 |
 | BuzzASR Armenian | open, on your own computer | 8.9 | 11.5 | **2.2** |
 | Chepr 2 (int8) | open, on your own computer | 9.0 | 10.4 | 5.4 |
 | Lapillus-v2 | open, on your own computer | 9.1 | 10.6 | 5.3 |
-| NVIDIA FastConformer hy (int8) | open, on your own computer | 9.7 | 11.3 | 5.8 |
+| NVIDIA FastConformer hy (int8) ● | open, on your own computer | 9.7 | 11.3 | 5.8 |
 | GPT Transcribe ● | cloud | 10.9 | 9.9 | 13.5 |
 | GPT-4o Transcribe ● | cloud | 14.9 | 10.9 | 25.1 |
 | Whisper turbo Armenian (Chillarmo) | open, on your own computer | 16.9 | 18.1 | 13.7 |
 
 The open models may have learned from part of these recordings: Common Voice above all, where they do much better than on FLEURS.
+
+## Armenian that is harder
+
+Mistakes in 100 words on 500 recordings, 100 of each kind: free speech in parliament, Western Armenian interviews, and stories in the Lori, Mush and Artsakh dialects. Old and new spelling count as the same.
+
+| Model | Parliament | Lori | Western | Mush | Artsakh |
+| :-- | --: | --: | --: | --: | --: |
+| Scribe v3 ● | **12.4** | **34.0** | **49.4** | **53.1** | **62.2** |
+| Scribe v2 | 15.6 | 43.2 | 50.9 | 59.7 | 67.2 |
+| GPT Transcribe ● | 17.1 | 43.6 | 54.5 | 54.0 | 69.5 |
+| Chepr 2 (int8) | 16.6 | 41.2 | 59.5 | 61.0 | 69.5 |
+| Lapillus-v2 + language model | 15.1 | 45.8 | 57.5 | 64.8 | 70.6 |
+| NVIDIA FastConformer hy (int8) ● | 20.8 | 46.4 | 59.2 | 69.3 | 72.9 |
+| GPT-4o Transcribe ● | 31.5 | 57.6 | 79.6 | 79.2 | 81.8 |
+| BuzzASR Armenian | 26.1 | 80.3 | 91.2 | 92.0 | 82.5 |
+| Whisper turbo Armenian (Chillarmo) | 40.4 | 100+ | 85.6 | 100+ | 97.7 |
+
+
+Dialects have no agreed spelling and the recordings start and stop in the middle of a sentence, so every number here is too high. Compare the models with each other. With 100 recordings a kind, differences under about 5 mean little.
 
 ## Finishing a dictation
 
@@ -163,6 +182,10 @@ Notes of the same 6 meetings: how many of the key points (decisions, tasks, numb
 | :-- | --: | --: |
 | [FLEURS](https://huggingface.co/datasets/google/fleurs), Google | speech by language, Armenian | CC BY 4.0 |
 | [Common Voice](https://commonvoice.mozilla.org), Mozilla | Armenian | CC0 |
+| [Western Armenian](https://huggingface.co/datasets/CAST-ML/mwa_hy), ReRooted and CAST-ML | harder Armenian | CC BY 4.0 |
+| [Lori](https://huggingface.co/datasets/CAST-ML/lori_hy) and [Mush](https://huggingface.co/datasets/CAST-ML/mush_hy), CAST-ML | harder Armenian | CC BY 4.0 |
+| [Artsakh](https://huggingface.co/datasets/DALiH-ANR/artsakh_hy), DALiH | harder Armenian | CC BY-NC 4.0 |
+| [WorldSpeech](https://huggingface.co/datasets/disco-eth/WorldSpeech), DISCO | harder Armenian | CC BY-NC 4.0 |
 | [Search Arena](https://huggingface.co/datasets/lmarena-ai/search-arena-24k), LMArena | web search | CC BY 4.0 |
 | [FreshQA](https://github.com/freshllms/freshqa), Google | web search | Apache 2.0 |
 | [Dolly 15k](https://huggingface.co/datasets/databricks/databricks-dolly-15k), Databricks | web search | CC BY-SA 3.0 |
