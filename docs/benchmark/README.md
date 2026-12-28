@@ -2,7 +2,7 @@
 
 How the AI models used by [Gusan](https://gusan.aibuben.xyz), and others we tried, do on the same tests. ● = in Gusan today. **Bold** = best.
 
-Last run: 2026-12-27. Every score is in [scores.json](scores.json), older runs included.
+Last run: 2026-12-29. Every score is in [scores.json](scores.json), older runs included.
 
 ## Speech, everyday talk
 
@@ -31,27 +31,27 @@ Mistakes in 100 words, and how long a short dictation takes to come back. 61 cli
 
 Mistakes in 100 words on [FLEURS](https://huggingface.co/datasets/google/fleurs): real people reading aloud (letters for Chinese and Japanese). 16 clips a language, 60 for Armenian: differences under about 3 mean little. Empty: the model does not take the language; can't: more than 60 wrong.
 
-| Language | Scribe v3 ● | Scribe v2 | GPT Transcribe ● | GPT-4o Transcribe ● | Voxtral Mini ● | Solaria 3 ● | Solaria-1 ● | Ink Whisper ● |
-| :-- | --: | --: | --: | --: | --: | --: | --: | --: |
-| English | 4.5 | 4.7 | 3.1 | **2.5** | 4.2 | 3.3 | 6.1 | 5.0 |
-| French | 5.5 | **3.3** | 6.6 | 5.3 | 8.4 | 6.9 | 8.6 | 8.6 |
-| German | 1.5 | 2.3 | 1.8 | **1.3** | 1.8 | 2.1 | 5.1 | 2.8 |
-| Spanish | **1.1** | 2.7 | 1.6 | 2.1 | 1.9 | 3.5 | 2.7 | 2.9 |
-| Italian | 3.1 | 2.8 | 2.3 | 2.6 | **2.1** | **2.1** | 3.1 | 2.3 |
-| Portuguese | 2.8 | 4.2 | 3.7 | **2.6** | 3.0 | 4.2 | 2.8 | 3.7 |
-| Dutch | 3.0 | 3.6 | **2.4** | 3.6 | 6.0 | 18.6 | 7.5 | 6.9 |
-| Polish | **2.8** | 5.5 | 3.1 | **2.8** |  | 19.7 | 10.2 | 6.7 |
-| Ukrainian | **1.4** | 3.1 | 3.8 | 3.1 |  |  | 4.9 | 6.2 |
-| Russian | **2.0** | 3.3 | **2.0** | 2.3 | 4.9 | 5.5 | 6.2 | 6.5 |
-| Armenian | 4.5 | **4.2** | 7.8 | 10.5 |  |  | 47.1 | 42.2 |
-| Georgian | **5.6** | 7.0 | 17.4 | 31.1 |  |  | can't | can't |
-| Turkish | **2.9** | 3.3 | 3.3 | **2.9** |  | 45.8 | 18.3 | 5.6 |
-| Arabic | 3.8 | 3.8 | **3.5** | 4.4 | 6.8 | 7.1 | 8.0 | 8.3 |
-| Persian | 6.3 | **6.1** | 8.4 | 7.7 |  | 28.0 | 29.3 | 27.7 |
-| Hindi | 9.6 | 12.4 | **8.9** | 24.8 | 17.5 | 13.1 | 26.2 | 29.9 |
-| Chinese | **5.5** | 6.8 | 6.1 | 6.8 | 7.6 | 5.9 | 8.8 | 7.9 |
-| Japanese | **1.0** | 1.9 | 2.3 | 3.4 | 3.6 | 4.1 | 4.1 | 3.9 |
-| Korean | **7.4** | 8.9 | 8.6 | 10.5 | 10.5 | 12.8 | 14.0 | 15.2 |
+| Language | GigaAM Multilingual v2 | Scribe v3 ● | Scribe v2 | GPT Transcribe ● | GPT-4o Transcribe ● | Voxtral Mini ● | Solaria 3 ● | Solaria-1 ● | Ink Whisper ● |
+| :-- | --: | --: | --: | --: | --: | --: | --: | --: | --: |
+| English | 5.0 | 4.5 | 4.7 | 3.1 | **2.5** | 4.2 | 3.3 | 6.1 | 5.0 |
+| French | 8.2 | 5.5 | **3.3** | 6.6 | 5.3 | 8.4 | 6.9 | 8.6 | 8.6 |
+| German | 1.5 | 1.5 | 2.3 | 1.8 | **1.3** | 1.8 | 2.1 | 5.1 | 2.8 |
+| Spanish | 2.4 | **1.1** | 2.7 | 1.6 | 2.1 | 1.9 | 3.5 | 2.7 | 2.9 |
+| Italian | 2.6 | 3.1 | 2.8 | 2.3 | 2.6 | **2.1** | **2.1** | 3.1 | 2.3 |
+| Portuguese | 6.3 | 2.8 | 4.2 | 3.7 | **2.6** | 3.0 | 4.2 | 2.8 | 3.7 |
+| Dutch | 5.1 | 3.0 | 3.6 | **2.4** | 3.6 | 6.0 | 18.6 | 7.5 | 6.9 |
+| Polish | 5.9 | **2.8** | 5.5 | 3.1 | **2.8** |  | 19.7 | 10.2 | 6.7 |
+| Ukrainian |  | **1.4** | 3.1 | 3.8 | 3.1 |  |  | 4.9 | 6.2 |
+| Russian | 2.6 | **2.0** | 3.3 | **2.0** | 2.3 | 4.9 | 5.5 | 6.2 | 6.5 |
+| Armenian | **3.2** | 4.5 | 4.2 | 7.8 | 10.5 |  |  | 47.1 | 42.2 |
+| Georgian | 6.3 | **5.6** | 7.0 | 17.4 | 31.1 |  |  | can't | can't |
+| Turkish |  | **2.9** | 3.3 | 3.3 | **2.9** |  | 45.8 | 18.3 | 5.6 |
+| Arabic |  | 3.8 | 3.8 | **3.5** | 4.4 | 6.8 | 7.1 | 8.0 | 8.3 |
+| Persian |  | 6.3 | **6.1** | 8.4 | 7.7 |  | 28.0 | 29.3 | 27.7 |
+| Hindi |  | 9.6 | 12.4 | **8.9** | 24.8 | 17.5 | 13.1 | 26.2 | 29.9 |
+| Chinese |  | **5.5** | 6.8 | 6.1 | 6.8 | 7.6 | 5.9 | 8.8 | 7.9 |
+| Japanese |  | **1.0** | 1.9 | 2.3 | 3.4 | 3.6 | 4.1 | 4.1 | 3.9 |
+| Korean |  | **7.4** | 8.9 | 8.6 | 10.5 | 10.5 | 12.8 | 14.0 | 15.2 |
 
 ## Armenian, with the open models
 
@@ -59,7 +59,8 @@ Mistakes in 100 words on 600 recordings of real people: 300 from FLEURS, 300 fro
 
 | Model | Runs | All | FLEURS | Common Voice |
 | :-- | --: | --: | --: | --: |
-| Scribe v3 ● | cloud | **5.6** | **4.9** | 7.5 |
+| GigaAM Multilingual v2 | open, on a small graphics card | **4.5** | **4.4** | 4.8 |
+| Scribe v3 ● | cloud | 5.6 | 4.9 | 7.5 |
 | Scribe v2 | cloud | 6.5 | 5.6 | 9.0 |
 | Lapillus-v2 with its language model | open, on your own computer | 8.3 | 9.6 | 4.7 |
 | BuzzASR Armenian | open, on your own computer | 8.9 | 11.5 | **2.2** |
@@ -78,7 +79,8 @@ Mistakes in 100 words on 500 recordings, 100 of each kind: free speech in parlia
 
 | Model | Parliament | Lori | Western | Mush | Artsakh |
 | :-- | --: | --: | --: | --: | --: |
-| Scribe v3 ● | **12.4** | **34.0** | **49.4** | **53.1** | **62.2** |
+| GigaAM Multilingual v2 | **10.2** | **26.7** | **46.2** | **46.5** | 62.7 |
+| Scribe v3 ● | 12.4 | 34.0 | 49.4 | 53.1 | **62.2** |
 | Scribe v2 | 15.6 | 43.2 | 50.9 | 59.7 | 67.2 |
 | GPT Transcribe ● | 17.1 | 43.6 | 54.5 | 54.0 | 69.5 |
 | Chepr 2 (int8) | 16.6 | 41.2 | 59.5 | 61.0 | 69.5 |
@@ -171,6 +173,7 @@ Notes of the same 6 meetings: how many of the key points (decisions, tasks, numb
 
 - Every model gets the same clip or the same request, once, with its normal settings. Thinking is switched off where it can be.
 - Mistakes = words wrong, missing or added, in 100 words. Capitals and punctuation are not counted.
+- GigaAM skips words after a pause. We read each recording twice with it, whole and cut at its pauses, and keep the fuller text.
 - Times are what Gusan's server waits, the middle one of all the requests. They change with the hour.
 - Prices are the makers' own list prices on 2026-12-25, without discounts. Costs of answers and notes use the tokens each model really used here. Empty: no public price found.
 - “Everyday talk”, the dictations, requests and meetings are our own material, written for this test. Small sets: read them as a direction, not as proof.
