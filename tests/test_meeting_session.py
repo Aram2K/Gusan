@@ -451,6 +451,64 @@ class TestPauseAndLive(_Base):
         s.resume()
         self.assertTrue(s._maybe_recap(now=1100.0))
 
+    def _recap(self, s, now, *answers):
+        """One recap at ``now``: every text the model was given for it."""
+        s.spawned.clear()
+        self.assertTrue(s._maybe_recap(now=now))
+        target, args = s.spawned[0]
+        with patch.object(msess.actions, "process", side_effect=list(answers)) as proc:
+            target(*args)
+        return [c[0][0] for c in proc.call_args_list]
+
+    def _long_meeting(self):
+        s = self.session(_App(), inline=False)
+        with patch.object(msess.time, "time", return_value=1000.0):
+            s.start("x")
+        return s
+
+    def test_a_long_meetings_recap_is_written_from_notes_of_its_parts(self):
+        s = self._long_meeting()
+        s._live_text = first = "Budget is forty thousand. " + "early words " * 540    # past a part, short of the limit
+        self.assertEqual(self._recap(s, 1100.0, "- **Budget**: 40,000"), [first])     # still all of it
+        s._live_text += "Anna sends the contract on Friday. " + "newer words " * 150
+        part, sent = self._recap(s, 1200.0, "- part one: 40,000", "- all")
+        self.assertTrue(part.startswith("Budget is forty") and part.endswith((" early", " words")))   # whole words
+        self.assertLessEqual(len(part), msess.RECAP_PART_CHARS)
+        self.assertTrue(sent.startswith(msess.actions.RECAP_EARLIER + "\n- part one: 40,000\n"))
+        latest = sent.split(msess.actions.RECAP_LATEST + "\n")[1]
+        self.assertIn("Anna sends the contract on Friday.", latest)
+        self.assertEqual((part + " " + latest).split(), s._live_text.split())          # nothing left out, nothing twice
+        self.assertEqual(s._live_summary_text, "- all")
+        # The part is never noted down again: the next recap is one call.
+        s._live_text += "Leo books the room. " + "more words " * 20
+        again = self._recap(s, 1300.0, "- all, again")
+        self.assertEqual(len(again), 1)
+        self.assertIn("- part one: 40,000", again[0])
+        self.assertIn("Leo books the room.", again[0])
+
+    def test_a_recap_stays_small_and_a_part_that_fails_is_tried_again(self):
+        s = self._long_meeting()
+        s._live_text = "word " * 17600                                                 # 88,000 letters: 100 minutes
+        self._recap(s, 1100.0, "- one", RuntimeError("busy"))
+        self.assertEqual((len(s._recap_parts), s._live_summary_text), (1, ""))
+        s._live_text += "word " * 40
+        sent = self._recap(s, 1200.0, *["- note"] * 40)
+        self.assertEqual(len(sent), len(s._recap_parts))                               # the parts left, and the recap
+        self.assertLess(max(map(len, sent)), msess.RECAP_LATEST_CHARS + 500)
+        # No AI at all for the recap itself: the summary on screen stays.
+        with self.assertRaises(msess.actions.ActionError):
+            msess.actions.process(sent[-1], msess.actions.ACTION_LIVE_RECAP)
+
+    def test_a_new_meeting_starts_without_the_last_ones_notes(self):
+        s = self._long_meeting()
+        old = s._recap_parts
+        old.append((6000, "- old"))
+        s.state = msess.STATE_IDLE
+        with patch.object(msess.time, "time", return_value=5000.0):
+            self.assertTrue(s.start("y")[0])
+        self.assertEqual(s._recap_parts, [])
+        self.assertIsNot(s._recap_parts, old)
+
     def test_my_notes_are_saved_while_typing_and_at_stop(self):
         s = self.session()
         s.start("x")

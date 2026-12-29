@@ -175,7 +175,7 @@ def notes_language(source_lang):
     code = speech_langs.normalize(source_lang)
     if code in ("", "auto", "multi"):
         return ""
-    return speech_langs.WHISPER_NAMES.get(code, "")
+    return speech_langs.ALL_NAMES.get(code, "")
 
 
 def _language_rule(language):

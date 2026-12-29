@@ -301,6 +301,8 @@ ERR_SPEAKERS = "speakers"
 
 RECAP_INTERVAL = 20.0      # seconds between "So far" updates...
 RECAP_MIN_GROWTH = 160     # ...once this much NEW text arrived
+RECAP_PART_CHARS = 6000    # a long talk is noted down in parts of this size (about 7 minutes), each part once;
+RECAP_LATEST_CHARS = 8000  # the recap is written from those notes and the latest talk, never longer than this
 SPEAKER_SHARE = 0.8        # one side's share of a chunk's energy to label it
 
 # meta.json: the app quit (or Windows logged off) before this meeting's notes
@@ -752,6 +754,7 @@ class MeetingCore:
         self._last_summary_at = 0.0
         self._summary_running = False
         self._summary_len_at_last = 0
+        self._recap_parts = []                # [(where the part ends in the talk, its notes)], see _recap_text
         self._user_notes = ""
         self._my_notes_draft = ""
         self._my_notes_at_start = ""
@@ -1190,6 +1193,7 @@ class MeetingCore:
         self._live_summary_text = ""
         self._last_summary_at = time.time()
         self._summary_len_at_last = 0
+        self._recap_parts = []                # [(where the part ends in the talk, its notes)], see _recap_text
         self._summary_running = False
         self._user_notes = ""
         self._rewrite_only = False
@@ -1994,8 +1998,25 @@ class MeetingCore:
         self._last_summary_at = now
         self._summary_len_at_last = len(self._live_text)
         self._summary_running = True
-        self._spawn(self._compute_live_summary, self._live_text.replace(GAP_MARK, " "))
+        self._spawn(self._compute_live_summary, self._live_text.replace(GAP_MARK, " "), self._recap_parts)
         return True
+
+    def _recap_text(self, talk, parts, ask):
+        """What the recap is written from: the whole talk while it is short; then the notes of the earlier parts and
+        the latest talk. The whole talk every 20 s of a long meeting would be 22,000 tokens a call at 100 minutes.
+        A part is noted down once, from its own words, and never rewritten (a recap made from the last recap forgets
+        how the meeting began). ``parts`` belongs to one meeting: a part that fails is tried again by the next recap."""
+        at = parts[-1][0] if parts else 0
+        while len(talk) - at > RECAP_LATEST_CHARS:
+            end = talk.rfind(" ", at + 1, at + RECAP_PART_CHARS)
+            end = end if end > at else at + RECAP_PART_CHARS
+            notes = (ask(talk[at:end]) or "").strip()
+            if not notes:
+                raise ValueError("no notes for a part of the talk")
+            parts.append((end, notes))
+            at = end
+        latest = talk[at:]
+        return actions.recap_of_parts([n for _, n in parts], latest) if parts else latest
 
     def _watch_sound(self):
         """Recording, about once a second: when neither the microphone nor the
@@ -2141,7 +2162,7 @@ class MeetingCore:
             return (local, cfg) if local else (None, cfg)
         return engine, cfg
 
-    def _compute_live_summary(self, transcript):
+    def _compute_live_summary(self, talk, parts):
         # Worker thread: the rolling "so far" panel is written by a real LLM
         # (live_recap mode - short bullets). No rule-based fallback: if no
         # engine can run, the panel says how to connect one instead of
@@ -2153,8 +2174,8 @@ class MeetingCore:
                 summary = ("_Connect an AI engine for a live summary: sign in to "
                            "Gusan Pro, or add a key in Settings._")
             else:
-                summary = actions.process(
-                    transcript, actions.ACTION_LIVE_RECAP, model=engine, config=cfg)
+                ask = lambda text: actions.process(text, actions.ACTION_LIVE_RECAP, model=engine, config=cfg)
+                summary = ask(self._recap_text(talk, parts, ask))
         except Exception as e:
             logger.debug("Live summary failed: %s", e)
         finally:
