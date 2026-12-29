@@ -86,7 +86,7 @@ test("Scribe takes the job and its webhook brings the words", async () => {
   const job = await sent();
   assert.deepEqual((await post({ action: "run", job, language: "fr" })).body, { status: "running" });
   const ask = calls[0].init.body as FormData;
-  assert.equal(ask.get("model_id"), "scribe_v2");
+  assert.equal(ask.get("model_id"), "scribe_v3");
   assert.equal(ask.get("cloud_storage_url"), `https://store.test/u1/${job}.ogg?token=t`);
   assert.equal(ask.get("diarize"), "true");
   assert.equal(ask.get("language_code"), "fr");

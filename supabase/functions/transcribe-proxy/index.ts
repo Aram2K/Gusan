@@ -9,11 +9,25 @@
 // open source.
 //
 // Routing: a catalog of engines (CATALOG) and two profiles with an ordered list each:
-//   FAST (dictation, the Live Assistant)  scribe_v2, voxtral-mini-latest, gpt-transcribe,
+//   FAST (dictation, the Live Assistant)  scribe_v3, ink-whisper, voxtral-mini-latest, gpt-transcribe,
 //                                         gpt-4o-mini-transcribe, gpt-4o-transcribe
-//   BEST (the Audio to text page)         scribe_v2, gpt-transcribe, gpt-4o-transcribe,
+//   BEST (the Audio to text page)         scribe_v3, gpt-transcribe, gpt-4o-transcribe,
 //                                         voxtral-mini-latest, gpt-4o-mini-transcribe
-// scribe_v2 is ElevenLabs Scribe (speech to text, POST /v1/speech-to-text, header xi-api-key): FIRST
+// ARMENIAN goes to gigaam-multilingual-v2 first, in both profiles (GIGAAM_URL, GIGAAM_KEY; without
+// both it is skipped and nothing else changes). On 600 read Armenian sentences it makes 4.5 mistakes in 100 words against 5.6
+// for Scribe v3, and on 500 hard ones (parliament, dialects) 2.8 fewer; in the ten other languages we compared it is level or
+// worse, so it gets no other language but the five below (GIGAAM_LANGS). A mix of Armenian and English is Armenian too (gigaamLang): it writes
+// 72 of 100 English words inside Armenian in English letters, Scribe v3 40. A sentence that is all English is better read by
+// Scribe v3 (1.9 against 4.4), and the next rule sends it there. It sometimes hears nothing in poor sound: an answer
+// with no Armenian letter in it is not an answer, and the next engine reads the same audio. It gets a short time, and after a
+// failure it is left out for a minute, so a server that is off never slows people down.
+// The orders come from the model benchmark. Scribe v3 takes every language (the founder, 2026-12-27): on 600 Armenian
+// recordings it makes 5.6 mistakes in 100 words against 6.5 for v2, and answers in 0.64 s against 0.99. (Until then
+// Armenian, Arabic, Russian ... stayed on v2, after a first test of a few sentences.)
+// ink-whisper is Cartesia (POST /stt): the quickest of all (0.23 s against 0.37) and a little less exact, so it is
+// the first backup, only for the languages it was measured in (CARTESIA_LANGS); it must be told the language (it
+// takes everything for English otherwise), so never for "auto" or a mix. Without a key it is skipped.
+// scribe_v3 / scribe_v2 is ElevenLabs Scribe (speech to text, POST /v1/speech-to-text, header xi-api-key): FIRST
 // in both profiles while its credits last. It takes any language (it detects it), so no language
 // excludes it; without a key it is simply skipped and nothing else changes. language_code is sent only
 // when the client named ONE explicit code (a refused one is retried once without it); no audio-event
@@ -63,13 +77,14 @@
 // provider_rejected), never a provider's own text.
 //
 // Secrets: OPENAI_TOKEN (or OPENAI_API_KEY / OPENAI_KEY), MISTRAL_STT_KEY, GOOGLE_STT_KEY (or
-//          GEMINI_KEY), ELEVENLABS_API_KEY (or ELEVENLABS_KEY / ELEVEN_API_KEY / XI_API_KEY, the first
+//          GEMINI_KEY), CARTESIA_API_KEY (or any secret with "cartesia" in its name), ELEVENLABS_API_KEY (or ELEVENLABS_KEY / ELEVEN_API_KEY / XI_API_KEY, the first
 //          one that is not empty). At least one must be set or the proxy returns 503.
+//          GIGAAM_URL (https://...) and GIGAAM_KEY (the token it asks for): both, or GigaAM is skipped.
 //          Gladia_STT (or GLADIA_API_KEY / GLADIA_KEY / GLADIA_TOKEN / GLADIA_API_TOKEN, first non-empty).
 //          STT_GLADIA_ORDER (solaria-3,solaria-1): the Gladia profile, followed by the BEST order.
 //          Optional: STT_FAST_ORDER, STT_BEST_ORDER (comma-separated; an entry is a catalog id or
 //          "provider:model" such as openai:gpt-transcribe-2 - provider mistral, openai, gemini or
-//          elevenlabs (elevenlabs:scribe_v3) or gladia (gladia:solaria-1) -
+//          elevenlabs (elevenlabs:scribe_v3), cartesia or gladia (gladia:solaria-1) -
 //          so a new model name needs no redeploy; an entry that is neither is dropped and logged;
 //          nothing valid = the default order). Only these secrets can name a model outside the
 //          catalog: a name a client sends is checked against the catalog.
@@ -98,16 +113,19 @@ const OPENAI_URL = "https://api.openai.com/v1/audio/transcriptions";
 const ELEVEN_URL = "https://api.elevenlabs.io/v1/speech-to-text";
 const MISTRAL_MODEL = "voxtral-mini-latest";
 
-type Kind = "mistral" | "openai" | "gemini" | "elevenlabs" | "gladia";
+type Kind = "mistral" | "openai" | "gemini" | "elevenlabs" | "gladia" | "cartesia" | "gigaam";
 type Engine = { id: string; kind: Kind };
 
 // Every engine a request can end up on, with the company that serves it. A model name a CLIENT
 // sends is only ever used if it is a key here, so nothing a client sends reaches a URL or a request
 // field unchecked. (A server secret may also name "provider:model", see orderFor.)
 const CATALOG: Record<string, Kind> = {
+  "gigaam-multilingual-v2": "gigaam",
   "solaria-1": "gladia",
   "solaria-3": "gladia",
+  "scribe_v3": "elevenlabs",
   "scribe_v2": "elevenlabs",
+  "ink-whisper": "cartesia",
   "voxtral-mini-latest": "mistral",
   "gpt-transcribe": "openai",
   "gpt-4o-transcribe": "openai",
@@ -118,9 +136,21 @@ const CATALOG: Record<string, Kind> = {
   "gemini-2.5-flash": "gemini",
   "gemini-2.5-pro": "gemini",
 };
-const FAST_ORDER = ["scribe_v2", "voxtral-mini-latest", "gpt-transcribe", "gpt-4o-mini-transcribe", "gpt-4o-transcribe"];
-const BEST_ORDER = ["scribe_v2", "gpt-transcribe", "gpt-4o-transcribe", "voxtral-mini-latest", "gpt-4o-mini-transcribe"];
-const KINDS = new Set(["mistral", "openai", "gemini", "elevenlabs", "gladia"]);
+const FAST_ORDER = ["scribe_v3", "ink-whisper", "voxtral-mini-latest", "gpt-transcribe", "gpt-4o-mini-transcribe", "gpt-4o-transcribe"];
+const BEST_ORDER = ["scribe_v3", "gpt-transcribe", "gpt-4o-transcribe", "voxtral-mini-latest", "gpt-4o-mini-transcribe"];
+const KINDS = new Set(["mistral", "openai", "gemini", "elevenlabs", "gladia", "cartesia", "gigaam"]);
+const GIGAAM: Engine = { id: "gigaam-multilingual-v2", kind: "gigaam" };
+// What GigaAM reads first, each with what its answer must have in it (else it was another language: the next engine reads it).
+// Mistakes in 100 words against Scribe v3's, on the same 30 read sentences each (2026-12-29): Tajik 7.0 / 8.6, Kazakh 4.1 / 6.4,
+// Kyrgyz 5.6 / 7.6, Azerbaijani 6.0 / 6.6, Uzbek 7.3 / 7.5. Only Tajik's lead is sure; the founder chose all five. Belarusian and
+// Romanian were better with Scribe v3.
+const CYRILLIC = /[\u0400-\u04ff]/;
+const GIGAAM_LANGS = new Map([["hy", /[\u0531-\u0587]/], ["tg", CYRILLIC], ["kk", CYRILLIC], ["ky", CYRILLIC],
+  ["az", /[əğışçöü]/i], ["uz", /[og]['\u02bb\u02bc\u2018\u2019`]|q(?!u)|\b(va|bu|bilan|uchun|ham|bir|edi|deb|emas|kerak|men|sen)\b/i]]);
+const gigaamLang = (language: string, languages: string[] | null) => GIGAAM_LANGS.has(language) ? language
+  : language === "multi" && languages?.includes("hy") && languages.every((c) => c === "hy" || c === "en") ? "hy" : "";
+const CARTESIA_LANGS = new Set(["en", "fr", "es", "ar", "ja"]);
+const CARTESIA_VERSION = "2026-08-14";
 const MODEL_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 
 function inCatalog(id: string): boolean {
@@ -133,7 +163,14 @@ function own(table: Record<string, string>, key: string): string | undefined {
 }
 
 function engineKey(provider: string): string {
+  if (provider === "gigaam") return env("GIGAAM_URL").startsWith("https://") ? env("GIGAAM_KEY") : "";
   if (provider === "gladia") return env("Gladia_STT") || env("GLADIA_API_KEY") || env("GLADIA_KEY") || env("GLADIA_TOKEN") || env("GLADIA_API_TOKEN");
+  if (provider === "cartesia") {
+    const named = env("CARTESIA_API_KEY") || env("CARTESIA_KEY");
+    if (named) return named;
+    const all = Deno.env.toObject?.() ?? {};
+    return (Object.entries(all).find(([name, v]) => /cartesia/i.test(name) && v.trim())?.[1] ?? "").trim();
+  }
   if (provider === "openai") return env("OPENAI_TOKEN") || env("OPENAI_API_KEY") || env("OPENAI_KEY");
   if (provider === "mistral") return env("MISTRAL_STT_KEY");
   if (provider === "elevenlabs") {
@@ -170,8 +207,15 @@ function orderFor(secret: string, fallback: string[]): Engine[] {
   return seen.length ? seen : fallback.map((id) => ({ id, kind: CATALOG[id] }));
 }
 
-// The engines to try, in order, for what the client asked.
-function plan(asked: string, provider: string): Engine[] {
+// An Armenian sentence ends with "։". Scribe often writes the Latin colon there (139 of 600 answers from v3, 275 from
+// v2): after an Armenian word, a ":" that ends the text or stands before a capital Armenian letter becomes "։".
+// "10:30" and a colon inside a sentence stay as they are.
+function armenianStops(text: string): string {
+  return text.replace(/([\u0531-\u0587][»”")\]]*)\s*:(?=\s*$|\s+[«“"(]*[\u0531-\u0556])/g, "$1։");
+}
+
+// The engines to try, in order, for what the client asked. GigaAM leads for its languages unless a model was pinned.
+function plan(asked: string, provider: string, language: string, languages: string[] | null): Engine[] {
   if (asked === "gladia" || asked === "gladia-fusion") {
     const head = orderFor("STT_GLADIA_ORDER", ["solaria-3", "solaria-1"]);
     return [...head, ...orderFor("STT_BEST_ORDER", BEST_ORDER)]
@@ -180,6 +224,7 @@ function plan(asked: string, provider: string): Engine[] {
   const best = asked === "best" || asked === "gemini-2.5-pro";
   const pinned = !best && inCatalog(asked) && asked !== "gemini-2.5-flash";
   const head: Engine[] = pinned ? [{ id: asked, kind: CATALOG[asked] }]
+    : gigaamLang(language, languages) ? [GIGAAM]
     : (!best && provider === "mistral" ? [{ id: MISTRAL_MODEL, kind: "mistral" }] : []);
   const base = best ? orderFor("STT_BEST_ORDER", BEST_ORDER) : orderFor("STT_FAST_ORDER", FAST_ORDER);
   return [...head, ...base].filter((e, i, a) => a.findIndex((x) => x.id === e.id) === i);
@@ -233,7 +278,7 @@ function redact(s: string): string {
     .replace(/key=[^&\s"]+/g, "key=[key]")
     .replace(/\b(org|proj)[-_][A-Za-z0-9_*-]+/g, "$1-***");
   // ... and our own keys, whatever they look like, if a provider's answer repeats one.
-  for (const kind of ["openai", "mistral", "gemini", "elevenlabs", "gladia"]) {
+  for (const kind of ["openai", "mistral", "gemini", "elevenlabs", "gladia", "cartesia", "gigaam"]) {
     const k = engineKey(kind);
     if (k.length >= 8) out = out.split(k).join("[key]");
   }
@@ -427,6 +472,55 @@ async function transcribeMistral(bytes: Uint8Array, language: string, model: str
   if (!r.ok) return failed("mistral", model, r.status, (await r.text()).slice(0, 400));
   const d = await r.json();
   return { ok: true, model, text: (d.text ?? "").trim() };
+}
+
+// GigaAM: the WAV as it is, one answer. Armenian is asked as "hy-en": the text is as good, and the English words
+// people mix in come out in English letters more often (71 in 100 against 60). Time: 1.2 s + 0.08 s a second of audio (it answers a dictation in
+// about 0.2 s and reads a 90 s piece in about 1.5 s). After a failure it is left out: 60 s when it did not answer or broke,
+// 15 min when it refused our key, 3 s when it was full. "No words" and "no Armenian" are failures of that one request only.
+let gigaamPausedUntil = 0;
+function pauseGigaam(status: number): void {
+  const ms = status === 401 || status === 403 ? 900000 : status === 503 ? 3000 : status === 0 || status >= 500 || status === 404 ? 60000 : 0;
+  gigaamPausedUntil = Math.max(gigaamPausedUntil, Date.now() + ms);
+}
+function gigaamTimeoutMs(bytes: number): number {
+  return Math.round(1200 + (bytes / 32000) * 80);
+}
+async function transcribeGigaam(bytes: Uint8Array, language: string, model: string, timeoutMs: number) {
+  const r = await fetch(env("GIGAAM_URL").replace(/\/+$/, "") + "/v1/transcribe", {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${engineKey("gigaam")}`, "Content-Type": "audio/wav", "X-Language": `${language}-en` },
+    body: bytes as Uint8Array<ArrayBuffer>,
+    signal: AbortSignal.timeout(timeoutMs),
+    redirect: "error",
+  });
+  if (!r.ok) {
+    pauseGigaam(r.status);
+    return failed("gigaam", model, r.status, (await r.text()).slice(0, 400));
+  }
+  const d = await r.json();
+  if (typeof d?.text !== "string") return failed("gigaam", model, 500, "no_text");
+  if (!GIGAAM_LANGS.get(language)?.test(d.text)) return failed("gigaam", model, 422, "other_language");
+  return { ok: true, model, text: d.text.trim() };
+}
+
+// Cartesia ink-whisper: one file, one answer. The language is always sent (CARTESIA_LANGS only): left out, Cartesia
+// takes the audio for English.
+async function transcribeCartesia(bytes: Uint8Array, language: string, model: string, timeoutMs: number) {
+  const form = new FormData();
+  form.append("model", model);
+  form.append("language", language);
+  form.append("file", new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "audio/wav" }), "audio.wav");
+  const r = await fetch("https://api.cartesia.ai/stt", {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${engineKey("cartesia")}`, "Cartesia-Version": CARTESIA_VERSION },
+    body: form,
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!r.ok) return failed("cartesia", model, r.status, (await r.text()).slice(0, 400));
+  const d = await r.json();
+  if (typeof d?.text !== "string") return failed("cartesia", model, 500, "no_text");
+  return { ok: true, model, text: d.text.trim() };
 }
 
 // OpenAI: the language is sent only when the client named ONE explicit ISO code; if OpenAI refuses
@@ -635,18 +729,21 @@ Deno.serve(async (req) => {
   // The engines to try in order: those with a key (none at all = not configured), then those that
   // can take this language (none left = no engine for it: the 502 stt_failed the app expects, but sent
   // BEFORE the quota is spent, so retries of a request that cannot succeed cost nothing).
-  const keyed = plan(asked, provider).filter((e) => engineKey(e.kind) !== "");
+  const keyed = plan(asked, provider, language, languages).filter((e) => engineKey(e.kind) !== "");
   if (keyed.length === 0) {
     return json({ error: "stt_not_configured" }, 503);
   }
   const available = keyed.filter((e) => (e.kind !== "mistral" || mistralCovers(language, languages))
+    && (e.kind !== "cartesia" || CARTESIA_LANGS.has(language))
+    && (e.kind !== "gigaam" || gigaamLang(language, languages))
     && (e.kind !== "gladia" || e.id !== "solaria-3" || ["en", "fr", "de", "es", "it"].includes(language)));
   if (available.length === 0) {
     return json({ error: "stt_failed", detail: "no engine for this language" }, 502);
   }
   // ElevenLabs while its breaker is paused is not tried at all. If that leaves nothing, the request
   // cannot succeed now: a 502 with the fixed code of the pause, sent BEFORE the quota is spent.
-  const ready = available.filter((e) => e.kind !== "elevenlabs" || !elevenPaused());
+  const ready = available.filter((e) => (e.kind !== "elevenlabs" || !elevenPaused())
+    && (e.kind !== "gigaam" || Date.now() >= gigaamPausedUntil));
   if (ready.length === 0) {
     return json({ error: "stt_failed", detail: elevenPause.detail }, 502);
   }
@@ -676,10 +773,13 @@ Deno.serve(async (req) => {
     if (kind === "gladia" && !(Number(env("STT_TIMEOUT_MS")) > 0)) {
       t = Math.min(Math.max(t, 10000), Math.max(left, floorMs));
     }
+    if (kind === "gigaam" && !(Number(env("STT_TIMEOUT_MS")) > 0)) t = Math.min(t, gigaamTimeoutMs(bytes.length));
     try {
-      result = kind === "mistral" ? await transcribeMistral(bytes, language, id, t)
+      result = kind === "gigaam" ? await transcribeGigaam(bytes, gigaamLang(language, languages), id, t)
+        : kind === "mistral" ? await transcribeMistral(bytes, language, id, t)
         : kind === "openai" ? await transcribeOpenAI(bytes, language, id, t)
         : kind === "elevenlabs" ? await transcribeElevenLabs(bytes, language, id, t)
+        : kind === "cartesia" ? await transcribeCartesia(bytes, language, id, t)
         : kind === "gladia" ? await transcribeGladia(bytes, language, languages, id, t, vocabulary)
         : await transcribeGemini(audio, language, languages, id, t);
     } catch (e) {
@@ -687,6 +787,7 @@ Deno.serve(async (req) => {
       const name = (e as any)?.name;
       result = failed(kind, id, 0, name === "TimeoutError" || name === "AbortError" ? "timeout" : "network_error");
       if (kind === "elevenlabs") pauseElevenOutage(0);
+      if (kind === "gigaam") pauseGigaam(0);
     }
     if (result.ok) break;
   }
@@ -698,6 +799,6 @@ Deno.serve(async (req) => {
 
   const detected = language && language !== "auto" ? language : "en";
   // `model` is the one that really ran (a client shows it; an older proxy says nothing).
-  return json({ text: result.text, lang: detected, model: result.model }, 200,
+  return json({ text: armenianStops(result.text), lang: detected, model: result.model }, 200,
               { "X-Gusan-Model": result.model });
 });

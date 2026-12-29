@@ -21,7 +21,7 @@
 //
 // Secrets: ELEVENLABS_API_KEY (or ELEVENLABS_KEY / ELEVEN_API_KEY / XI_API_KEY), ELEVENLABS_WEBHOOK_SECRET,
 //          MISTRAL_STT_KEY (or MISTRAL_API_KEY / MISTRAL_KEY) for the backup, OPENAI_TOKEN (or OPENAI_API_KEY /
-//          OPENAI_KEY) for the names; optional SPEAKERS_MODEL (default scribe_v2), VOXTRAL_MODEL (default
+//          OPENAI_KEY) for the names; optional SPEAKERS_MODEL (default scribe_v3), VOXTRAL_MODEL (default
 //          voxtral-mini-transcribe-3), NAMES_MODEL (default gpt-4.1). Auto-provided: SUPABASE_URL, SUPABASE_ANON_KEY,
 //          SUPABASE_SERVICE_ROLE_KEY. Which of them are set (never their values) is logged when the function starts.
 // Deployed with verify_jwt false: ElevenLabs' webhook has no Supabase token. Every other call checks the person's own
@@ -271,7 +271,7 @@ async function run(db: Db, uid: string, body: any): Promise<Response> {
   if (key) {
     const ask = (field: string) => {
       const f = new FormData();
-      f.append("model_id", env("SPEAKERS_MODEL") || "scribe_v2");
+      f.append("model_id", env("SPEAKERS_MODEL") || "scribe_v3");
       f.append(field, link.data!.signedUrl);
       f.append("diarize", "true");
       f.append("timestamps_granularity", "word");

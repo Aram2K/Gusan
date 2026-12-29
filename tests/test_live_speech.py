@@ -213,7 +213,7 @@ class TestSession(unittest.TestCase):
             self.assertEqual(r["note"], "")                     # the model that reads it: nothing to warn about
             row = ec.live_speech_rows(cfg(), False)[0]
             self.assertEqual((row["value"], row["note"], row["tags"]), ("", "for Armenian", ("local",)))
-            self.assertIn("NVIDIA FastConformer Armenian", row["title"])
+            self.assertIn("Chepr 2 Armenian", row["title"])
 
     def test_automatic_armenian_stays_local_when_the_cloud_is_not_allowed(self):
         self.assertEqual(ec.live_speech_session(cfg(), False), (None, None, None))             # Free
@@ -383,7 +383,7 @@ class TestPicker(unittest.TestCase):
             rows = ec.live_speech_rows({})
             row = next(r for r in rows if r["value"] == "hy-fastconformer")
             self.assertEqual((row["name"], row["tags"], row["group"]),
-                             ("NVIDIA FastConformer Armenian", ("local",), ec.GROUP_THIS_COMPUTER))
+                             ("Chepr 2 Armenian", ("local",), ec.GROUP_THIS_COMPUTER))
             self.assertEqual(row["note"], "Armenian only · about 105 MB · free, works offline")
             # it sits with the other models on this computer, after Gusan Cloud
             values = [r["value"] for r in rows]
@@ -552,7 +552,7 @@ class TestWhatRanIsWhatIsShown(unittest.TestCase):
         e = ec.take_engine(c, {"backend": "local", "whisper_model": "medium"})
         self.assertEqual((e["kind"], e["model_id"]), ("local", "medium"))
         e = ec.take_engine(c, {"backend": "local", "whisper_model": "hy-fastconformer"})
-        self.assertEqual((e["kind"], e["model_name"]), ("local", "NVIDIA FastConformer Armenian"))
+        self.assertEqual((e["kind"], e["model_name"]), ("local", "Chepr 2 Armenian"))
         e = ec.take_engine(dict(c, privacy_mode=True), {"backend": "local", "whisper_model": "tiny"})
         self.assertEqual(e["kind"], "local")                                # Privacy mode never mislabels it
 
@@ -951,8 +951,8 @@ class TestProxySource(unittest.TestCase):
         src = _source()
         cat = self._catalog(src)
         self.assertEqual(cat, {
-            "solaria-1": "gladia", "solaria-3": "gladia",
-            "scribe_v2": "elevenlabs",
+            "gigaam-multilingual-v2": "gigaam", "solaria-1": "gladia", "solaria-3": "gladia",
+            "scribe_v3": "elevenlabs", "scribe_v2": "elevenlabs", "ink-whisper": "cartesia",
             "voxtral-mini-latest": "mistral", "gpt-transcribe": "openai", "gpt-4o-transcribe": "openai",
             "gpt-4o-mini-transcribe": "openai", "whisper-1": "openai", "gemini-3.8-flash": "gemini",
             "gemini-3.1-pro-preview": "gemini", "gemini-2.5-flash": "gemini", "gemini-2.5-pro": "gemini"})
@@ -968,9 +968,9 @@ class TestProxySource(unittest.TestCase):
                 self.assertIn(mid, ec.MODEL_NAMES, mid)
         # ElevenLabs Scribe is first in BOTH profiles (it is skipped without a key).
         self.assertEqual(self._order(src, "FAST_ORDER"), [
-            "scribe_v2", "voxtral-mini-latest", "gpt-transcribe", "gpt-4o-mini-transcribe", "gpt-4o-transcribe"])
+            "scribe_v3", "ink-whisper", "voxtral-mini-latest", "gpt-transcribe", "gpt-4o-mini-transcribe", "gpt-4o-transcribe"])
         self.assertEqual(self._order(src, "BEST_ORDER"), [
-            "scribe_v2", "gpt-transcribe", "gpt-4o-transcribe", "voxtral-mini-latest", "gpt-4o-mini-transcribe"])
+            "scribe_v3", "gpt-transcribe", "gpt-4o-transcribe", "voxtral-mini-latest", "gpt-4o-mini-transcribe"])
         for mid in self._order(src, "FAST_ORDER") + self._order(src, "BEST_ORDER"):
             self.assertIn(mid, cat)
             self.assertNotEqual(cat[mid], "gemini", mid)       # the Gemini key is dead: not in a default
@@ -995,10 +995,10 @@ class TestProxySource(unittest.TestCase):
     def test_every_attempt_has_a_timeout(self):
         src = _source()
         code = "\n".join(line for line in src.splitlines() if not line.lstrip().startswith("//"))
-        self.assertEqual(code.count("fetch("), 8)                       # includes Gladia upload, init, poll, delete
+        self.assertEqual(code.count("fetch("), 10)                      # includes Gladia upload, init, poll, delete
         # gemini and mistral each have their own timer; OpenAI and ElevenLabs make ONE and share it with
         # their language retry (a refused language cannot add a second timeout).
-        self.assertEqual(code.count("signal: AbortSignal.timeout(timeoutMs)"), 2)
+        self.assertEqual(code.count("signal: AbortSignal.timeout(timeoutMs)"), 4)     # ... cartesia and gigaam
         self.assertEqual(code.count("const signal = AbortSignal.timeout(timeoutMs);"), 3)
         self.assertIn("Math.min(60000, Math.max(3500, 2500 + seconds * 400))", src)
         self.assertIn("(audioB64.length * 0.75) / 32000", src)
@@ -1033,7 +1033,23 @@ class TestProxySource(unittest.TestCase):
         # the key only ever goes into the xi-api-key header, never into a log line or an answer
         self.assertEqual(code.count('engineKey("elevenlabs")'), 1)
         # no redirect is followed with the key in a custom header (fetch keeps it across origins)
-        self.assertEqual(code.count('redirect: "error"'), 5)
+        self.assertEqual(code.count('redirect: "error"'), 6)
+
+    def test_armenian_and_five_more_go_to_gigaam_first_and_nothing_else_does(self):
+        """Measured better than Scribe v3 in Armenian (English words in it included) only. Without its two secrets it is skipped."""
+        src = _source()
+        for needle in ('const GIGAAM_LANGS = new Map([["hy", /[\\u0531-\\u0587]/], ["tg", CYRILLIC], ["kk", CYRILLIC], ["ky", CYRILLIC],', ": gigaamLang(language, languages) ? [GIGAAM]",
+                       '&& (e.kind !== "gigaam" || gigaamLang(language, languages))',
+                       'languages.every((c) => c === "hy" || c === "en")',          # a mix, but only Armenian with English
+                       'return env("GIGAAM_URL").startsWith("https://") ? env("GIGAAM_KEY") : "";',
+                       'return failed("gigaam", model, 422, "other_language");',
+                       "return Math.round(1200 + (bytes / 32000) * 80);",
+                       'if (kind === "gigaam") pauseGigaam(0);'):
+            self.assertIn(needle, src, needle)
+        self.assertNotIn("gigaam-multilingual-v2", self._order(src, "FAST_ORDER") + self._order(src, "BEST_ORDER"))
+        body = src.split("async function transcribeGigaam", 1)[1].split("// Cartesia ink-whisper: one file", 1)[0]
+        self.assertIn('redirect: "error"', body)
+        self.assertNotIn("console.", body)          # neither the address nor the words are ever logged
 
     def test_it_says_what_ran(self):
         src = _source()
@@ -1084,7 +1100,7 @@ AbortSignal.timeout = (ms) => { lastTimeout = ms; return realTimeout(ms); };
 const BASE_ENV = { SUPABASE_URL: "http://x", SUPABASE_ANON_KEY: "k", GOOGLE_STT_KEY: "SECRET-google",
                    MISTRAL_STT_KEY: "SECRET-mistral", OPENAI_TOKEN: "SECRET-openai" };
 const ENV = { ...BASE_ENV };
-globalThis.Deno = { env: { get: (k) => ENV[k] }, serve: (fn) => { globalThis.__handler = fn; } };
+globalThis.Deno = { env: { get: (k) => ENV[k], toObject: () => ({ ...ENV }) }, serve: (fn) => { globalThis.__handler = fn; } };
 const STATE = { pro: true, under: true, user: true };
 globalThis.__state = STATE;
 let BEHAVE = {};
@@ -1112,7 +1128,7 @@ globalThis.fetch = async (url, init) => {
     auth = init.headers?.Authorization ?? null;
     form = {}; for (const [k, v] of init.body.entries()) if (k !== "file") form[k] = String(v);
   } else {
-    provider = u.includes("api.mistral.ai") ? "mistral" : u.includes("api.openai.com") ? "openai" : "other";
+    provider = u.includes("api.mistral.ai") ? "mistral" : u.includes("api.cartesia.ai") ? "cartesia" : u.includes("api.openai.com") ? "openai" : "other";
     model = init.body.get("model");
     language = init.body.get("language");
     fields = [...init.body.keys()];
@@ -1161,6 +1177,7 @@ globalThis.fetch = async (url, init) => {
   }
   if (b === "plain422") return J({ detail: [{ loc: ["body", "file"], msg: "audio is too short", type: "value_error" }] }, 422);
   if (b === "multichannel") return J({ transcripts: [{ text: " a words ", words: [] }] }, 200);
+  if (typeof b === "object" && typeof b.says === "string") return J({ text: b.says }, 200);
   if (b === "empty") return J({ language_code: "eng", language_probability: 0.9, text: "", words: [] }, 200);
   if (b === "number_text") return J({ text: 5 }, 200);
   if (b === "badjson") return new Response("<html>nope", { status: 200 });
@@ -1238,11 +1255,19 @@ _NOTHING = {"OPENAI_TOKEN": None, "GOOGLE_STT_KEY": None, "MISTRAL_STT_KEY": Non
 _FAST4 = ["voxtral-mini-latest", "gpt-transcribe", "gpt-4o-mini-transcribe", "gpt-4o-transcribe"]
 _EL = {"ELEVENLABS_API_KEY": "SECRET-eleven"}                  # the default scenarios have NO ElevenLabs key
 _EL_ONLY = dict(_NOTHING, **_EL)
-_SCRIBE = "scribe_v2"
+_SCRIBE = "scribe_v3"                                          # every language (2026-12-27)
+_SCRIBE2 = "scribe_v2"                                         # only where a pin or a secret names it
 
 
 def _a(**kw):
     return dict({"audio": _AUDIO}, **kw)
+
+
+def _scribe(name):
+    """The Scribe a scenario of the default orders must get: v3, unless a pin names v2."""
+    sc = next(x for x in _scenarios() if x["name"] == name)
+    pinned = _SCRIBE2 in (sc["body"].get("model"), (sc.get("headers") or {}).get("X-Gusan-Model"))
+    return _SCRIBE2 if pinned else _SCRIBE
 
 
 def _scenarios():
@@ -1410,7 +1435,7 @@ def _scenarios():
         ("el_pin_other", _a(model="gpt-4o-transcribe", language="en"), {}),
         ("el_pin_other_fails", _a(model="gpt-4o-transcribe", language="en"),
          {"behave": {"openai": {"gpt-4o-transcribe": 500}}}),
-        ("el_client_scribe3", _a(model="scribe_v3", language="en"), {}),
+        ("el_client_scribe9", _a(model="scribe_v9", language="en"), {}),
         ("el_old_gemini", {"audio": _AUDIO, "language": "en", "provider": "gemini"}, {}),
         ("el_old_hy", {"audio": _AUDIO, "language": "hy", "languages": ["hy"], "provider": "gemini"}, {}),
         ("el_old_mistral", {"audio": _AUDIO, "language": "en", "provider": "mistral"}, {}),
@@ -1418,6 +1443,25 @@ def _scenarios():
          {"behave": {"mistral": 500}}),
     ]:
         add(name, body, **dict({"env": _EL}, **kw))
+    # Cartesia: the first backup of FAST, only where it was measured and only with the language named
+    _CA = {"CARTESIA_API_KEY": "SECRET-cartesia"}
+    for name, body, kw in [
+        ("ca_en", _a(language="en"), {}), ("ca_ja", _a(language="ja"), {}), ("ca_hy", _a(language="hy"), {}), ("ca_ru", _a(language="ru"), {}),
+        ("ca_auto", _a(language="auto"), {}), ("ca_none", _a(), {}), ("ca_multi", _a(language="multi", languages=["en", "fr"]), {}),
+        ("ca_best", _a(model="best", language="en"), {}), ("ca_pin", _a(model="ink-whisper", language="fr"), {}),
+        ("ca_pin_hy", _a(model="ink-whisper", language="hy"), {}),
+        ("ca_500", _a(language="en"), {"behave": {"cartesia": 500}}), ("ca_401", _a(language="en"), {"behave": {"cartesia": "auth401"}}),
+        ("ca_no_text", _a(language="en"), {"behave": {"cartesia": "number_text"}}),
+        ("ca_own_name", _a(language="en"), {"env": {"Cartesia_new_key": "SECRET-cartesia"}}),
+        ("ca_after_eleven", _a(language="en"), {"env": dict(_CA, **_EL), "behave": {"elevenlabs": 500}}),
+        ("ca_not_needed", _a(language="en"), {"env": dict(_CA, **_EL)}),
+    ]:
+        add(name, body, **dict({"env": _CA}, **kw))
+    # which Scribe
+    for name, body in [("sc_fr", _a(language="fr")), ("sc_ka", _a(language="ka")), ("sc_ar", _a(language="ar")), ("sc_ru", _a(language="ru")),
+                       ("sc_mix", _a(language="multi", languages=["en", "fr"])), ("sc_mix_hy", _a(language="multi", languages=["en", "hy"])),
+                       ("sc_mix_none", _a(language="multi", languages=[]))]:
+        add(name, body, env=_EL)
     add("el_pin_nokey", _a(model="scribe_v2", language="en"))             # no key: the pin is skipped
     add("el_pin_nokey_hy", _a(model="scribe_v2", language="hy"))
     # every key name; the first non-empty one wins
@@ -1430,6 +1474,9 @@ def _scenarios():
         env={"ELEVENLABS_API_KEY": "   ", "ELEVENLABS_KEY": "", "XI_API_KEY": "SECRET-e4"})
     add("el_key_blank_only", _a(language="en"), env={"ELEVENLABS_API_KEY": "   "})
     add("el_only_eleven", _a(language="hy"), env=_EL_ONLY)
+    for name, says in (("el_stop", "Բարև ձեզ: Հանդիպումը 10:30-ին է:"), ("el_stop_inside", "Գնեցի երեք բան: հաց, պանիր"),
+                       ("el_stop_quote", "Նա ասաց «այո» :"), ("el_stop_en", "Note: it starts at 10:30: Bring:")):
+        add(name, _a(language="en" if name.endswith("en") else "hy"), env=_EL, behave={"elevenlabs": {"*": {"says": says}}})
     add("el_only_eleven_fails", _a(language="hy"), env=_EL_ONLY, behave={"elevenlabs": 500})
     # the request ElevenLabs gets
     add("el_lang_en", _a(language="en"), env=_EL)
@@ -1966,9 +2013,9 @@ class TestProxyBehaviour(unittest.TestCase):
     def test_scribe_is_first_in_both_profiles_when_a_key_exists(self):
         for name in ("el_default", "el_auto", "el_en", "el_hy", "el_hy_langs", "el_multi_hy", "el_multi_none",
                      "el_fast", "el_flash", "el_best", "el_best_hy", "el_best_auto", "el_pro", "el_header_best",
-                     "el_pin", "el_pin_hy", "el_pin_header", "el_old_gemini", "el_old_hy", "el_client_scribe3"):
-            self.ran(name, _SCRIBE)                       # any language, Armenian too: it detects the language
-            self.assertEqual(self.models(name), [_SCRIBE], name)
+                     "el_pin", "el_pin_hy", "el_pin_header", "el_old_gemini", "el_old_hy", "el_client_scribe9"):
+            self.ran(name, _scribe(name))                 # any language, Armenian too: it detects the language
+            self.assertEqual(self.models(name), [_scribe(name)], name)
             self.assertEqual(self.urls(name), [self.ELEVEN], name)
             self.assertEqual(self.R[name]["quota"], 1, name)
         self.assertEqual(self.R["el_hy"]["json"]["lang"], "hy")           # the answer's `lang` is as before
@@ -1976,8 +2023,33 @@ class TestProxyBehaviour(unittest.TestCase):
         for name in ("el_old_gemini", "el_old_hy", "el_default"):          # no field an old app dislikes
             self.assertEqual(set(self.R[name]["json"]), {"text", "lang", "model"}, name)
         # a client naming a Scribe version we do not list gets the profile, never its own model_id
-        self.assertEqual(self.models("el_client_scribe3"), [_SCRIBE])
-        self.assertNotIn("scribe_v3", json.dumps(self.R["el_client_scribe3"]["calls"]))
+        self.assertEqual(self.models("el_client_scribe9"), [_SCRIBE])
+        self.assertNotIn("scribe_v9", json.dumps(self.R["el_client_scribe9"]["calls"]))
+
+    def test_every_language_gets_scribe_v3(self):
+        for name in ("sc_fr", "sc_ka", "sc_mix", "sc_mix_none", "el_auto", "el_hy", "sc_ar", "sc_ru", "sc_mix_hy", "el_best_hy"):
+            self.ran(name, _SCRIBE)
+            self.assertEqual(self.models(name), [_SCRIBE], name)            # one Scribe a request, never both
+
+    def test_an_armenian_sentence_ends_with_its_own_full_stop(self):
+        for name, want in (("el_stop", "Բարև ձեզ։ Հանդիպումը 10:30-ին է։"), ("el_stop_inside", "Գնեցի երեք բան: հաց, պանիր"),
+                           ("el_stop_quote", "Նա ասաց «այո»։"), ("el_stop_en", "Note: it starts at 10:30: Bring:")):
+            self.assertEqual(self.R[name]["json"]["text"], want, name)
+
+    def test_cartesia_is_the_first_backup_where_it_was_measured(self):
+        for name in ("ca_en", "ca_ja", "ca_pin", "ca_own_name"):
+            self.ran(name, "ink-whisper")
+            c = self.R[name]["calls"][0]
+            self.assertEqual((c["url"], c["auth"]), ("https://api.cartesia.ai/stt", "Bearer SECRET-cartesia"), name)
+            self.assertEqual(c["fields"], ["model", "language", "file"], name)      # the language is always said
+        for name in ("ca_hy", "ca_ru", "ca_auto", "ca_none", "ca_multi", "ca_best", "ca_pin_hy"):
+            self.assertNotIn("cartesia", [c["provider"] for c in self.R[name]["calls"]], name)
+        for name in ("ca_500", "ca_401", "ca_no_text"):                             # it fails: the next engine answers
+            self.assertEqual(self.models(name), ["ink-whisper", "voxtral-mini-latest"], name)
+            self.assertNotIn("SECRET-cartesia", json.dumps(self.R[name]["logs"]), name)
+        self.assertEqual(self.models("ca_after_eleven"), [_SCRIBE, "ink-whisper"])  # ElevenLabs down: the quickest next
+        self.assertEqual(self.models("ca_not_needed"), [_SCRIBE])
+        self.assertEqual(self.models("en"), ["voxtral-mini-latest"])                # no Cartesia key: as before
 
     def test_the_other_pins_and_the_old_mistral_client_keep_their_place(self):
         self.ran("el_pin_other", "gpt-4o-transcribe")                     # a pin beats the profile
@@ -1990,7 +2062,7 @@ class TestProxyBehaviour(unittest.TestCase):
 
     def test_without_a_key_scribe_is_skipped_and_nothing_else_changes(self):
         for name, r in self.R.items():                      # no scenario without a key may contact ElevenLabs
-            if not name.startswith("el_"):
+            if not name.startswith(("el_", "sc_", "ca_after", "ca_not")):
                 self.assertEqual(self.eleven_calls(r), [], name)
         self.ran("el_pin_nokey", "voxtral-mini-latest")
         self.assertEqual(self.models("el_pin_nokey"), ["voxtral-mini-latest"])
@@ -2024,7 +2096,7 @@ class TestProxyBehaviour(unittest.TestCase):
                      "el_lang_proto"):
             c = self.R[name]["calls"][0]
             self.assertEqual(c["fields"], ["model_id", "file", "tag_audio_events"], name)   # it detects the language
-            self.assertEqual(c["form"], {"model_id": _SCRIBE, "tag_audio_events": "false"}, name)
+            self.assertEqual(c["form"], {"model_id": _scribe(name), "tag_audio_events": "false"}, name)
         self.assertEqual(self.R["el_lang_iso3"]["calls"][0]["language"], "hye")
         self.assertEqual(self.R["el_hy"]["calls"][0]["language"], "hy")
         for name, r in self.R.items():                      # never speaker labels, timestamps or multichannel
@@ -2159,7 +2231,7 @@ class TestProxyBehaviour(unittest.TestCase):
         for name in paused:
             self.assertTrue(name.startswith(("el_c", "el_pause", "el_500", "el_hang", "el_throw", "el_multi",
                                              "el_badjson", "el_number", "el_outage", "el_only_eleven_fails",
-                                             "el_all_fail", "el_timeout", "el_lang_retry")), name)
+                                             "el_all_fail", "el_timeout", "el_lang_retry", "ca_after_eleven")), name)
         for name in ("el_default", "el_lang_plain422", "el_empty", "el_lang_422", "el_en", "el_best",
                      "el_after_pause_probe"):                  # a refusal, an empty text, a good answer: no pause
             self.assertNotIn(name, paused)
@@ -2196,7 +2268,7 @@ class TestProxyBehaviour(unittest.TestCase):
             for r in (first, second):
                 self.assertEqual((r["status"], r["json"]), (502, {"error": "stt_failed", "detail": code}), name)
                 self.assertIsNone(r["model_header"], name)
-            self.assertEqual(self.names(first), [_SCRIBE], name)
+            self.assertEqual(self.names(first), [_scribe(name)], name)
             self.assertEqual((second["calls"], second["quota"]), ([], 0), name)      # nobody called, nothing spent
         self.ran_in(self.R["el_c402_only"]["then"][-1], _SCRIBE)                       # credits back after 15 min
         self.ran_in(self.R["el_c429_only"]["then"][-1], _SCRIBE)
@@ -2205,13 +2277,13 @@ class TestProxyBehaviour(unittest.TestCase):
         for name, nxt in (("el_c402_pinned", "voxtral-mini-latest"), ("el_c402_hy", "gpt-transcribe"),
                           ("el_c402_best", "gpt-transcribe")):
             first, again = self.R[name], self.R[name]["then"][0]
-            self.assertEqual(self.names(first), [_SCRIBE, nxt], name)
+            self.assertEqual(self.names(first), [_scribe(name), nxt], name)
             self.assertEqual(self.names(again), [nxt], name)
             self.ran_in(again, nxt, name)
         # Scribe second in the order: the first engine fails, Scribe pays one 402, the next request skips it.
         first, again = self.R["el_c402_in_the_middle"], self.R["el_c402_in_the_middle"]["then"][0]
         self.assertEqual((first["status"], first["json"]["detail"]), (502, "provider_credits"))
-        self.assertEqual(self.names(first), ["voxtral-mini-latest", _SCRIBE])
+        self.assertEqual(self.names(first), ["voxtral-mini-latest", _SCRIBE2])
         self.assertEqual((again["status"], again["json"]["detail"]), (502, "provider_unavailable"))
         self.assertEqual(self.names(again), ["voxtral-mini-latest"])
 
@@ -2219,9 +2291,9 @@ class TestProxyBehaviour(unittest.TestCase):
         self.ran("el_order_drop", "voxtral-mini-latest")
         self.assertEqual(self.models("el_order_drop"), ["voxtral-mini-latest"])
         self.ran("el_order_last", "gpt-4o-transcribe")
-        self.ran("el_order_last_fails", _SCRIBE)
-        self.assertEqual(self.models("el_order_last_fails"), ["gpt-4o-transcribe", _SCRIBE])
-        for name in ("el_order_scribe3", "el_order_scribe3_best"):       # "elevenlabs:scribe_v3": a model the catalog lacks
+        self.ran("el_order_last_fails", _SCRIBE2)                        # a secret's "scribe_v2" is that one
+        self.assertEqual(self.models("el_order_last_fails"), ["gpt-4o-transcribe", _SCRIBE2])
+        for name in ("el_order_scribe3", "el_order_scribe3_best"):       # "elevenlabs:<model>": how a secret names one
             self.ran(name, "scribe_v3")
             self.assertEqual(self.R[name]["calls"][0]["form"]["model_id"], "scribe_v3", name)
             self.assertEqual(self.urls(name), [self.ELEVEN], name)
