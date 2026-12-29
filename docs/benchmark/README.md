@@ -6,7 +6,7 @@ Last run: 2026-12-29. Every score is in [scores.json](scores.json), older runs i
 
 ## Speech, everyday talk
 
-Mistakes in 100 words, and how long a short dictation takes to come back. 61 clips of generated voices in 9 languages.
+Mistakes in 100 words, and how long a short dictation takes to come back. 61 clips of generated voices, all but one in English.
 
 | Model | Maker | Mistakes | Wait | An hour costs |
 | :-- | --: | --: | --: | --: |
