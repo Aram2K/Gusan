@@ -93,6 +93,17 @@ Mistakes in 100 words on 500 recordings, 100 of each kind: free speech in parlia
 
 Dialects have no agreed spelling and the recordings start and stop in the middle of a sentence, so every number here is too high. Compare the models with each other. With 100 recordings a kind, differences under about 5 mean little.
 
+## Armenian with English words in it
+
+What happens to 100 English words, names and abbreviations inside Armenian sentences. 164 of them, in 151 recordings from parliament.
+
+| Model | In English letters | In Armenian letters, readable | Lost |
+| :-- | --: | --: | --: |
+| GigaAM Multilingual v2 ● | 72 | 21 | 7 |
+| Scribe v3 ● | 40 | 56 | 4 |
+| NVIDIA FastConformer hy (int8) ● | 0 | 84 | 16 |
+| Chepr 2 (int8) | 0 | 82 | 18 |
+
 ## Finishing a dictation
 
 “Dot com”, spelled names, “Tuesday, no, Friday”: 510 sentences, in how many the text comes out as meant, and how many ordinary sentences stay untouched.
