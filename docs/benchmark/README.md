@@ -53,6 +53,18 @@ Mistakes in 100 words on [FLEURS](https://huggingface.co/datasets/google/fleurs)
 | Japanese |  | **1.0** | 1.9 | 2.3 | 3.4 | 3.6 | 4.1 | 4.1 | 3.9 |
 | Korean |  | **7.4** | 8.9 | 8.6 | 10.5 | 10.5 | 12.8 | 14.0 | 15.2 |
 
+Seven more languages that GigaAM knows, 30 clips each. Only the difference in Tajik is sure.
+
+| Language | GigaAM Multilingual v2 ● | Scribe v3 ● |
+| :-- | --: | --: |
+| Romanian | 3.9 | **2.8** |
+| Kazakh | **4.1** | 6.4 |
+| Belarusian | 4.7 | **4.3** |
+| Kyrgyz | **5.6** | 7.6 |
+| Azerbaijani | **6.0** | 6.6 |
+| Tajik | **7.0** | 8.6 |
+| Uzbek | **7.3** | 7.5 |
+
 ## Armenian, with the open models
 
 Mistakes in 100 words on 600 recordings of real people: 300 from FLEURS, 300 from [Common Voice](https://commonvoice.mozilla.org).
