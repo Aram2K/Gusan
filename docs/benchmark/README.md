@@ -53,7 +53,7 @@ Mistakes in 100 words on [FLEURS](https://huggingface.co/datasets/google/fleurs)
 | Japanese |  | **1.0** | 1.9 | 2.3 | 3.4 | 3.6 | 4.1 | 4.1 | 3.9 |
 | Korean |  | **7.4** | 8.9 | 8.6 | 10.5 | 10.5 | 12.8 | 14.0 | 15.2 |
 
-Seven more languages that GigaAM knows, 30 clips each. Only the difference in Tajik is sure.
+Seven more languages that GigaAM knows, 30 clips each. Only the difference in Tajik is sure. In Gusan, GigaAM reads Armenian, Azerbaijani, Kazakh, Kyrgyz, Tajik and Uzbek first; Scribe v3 takes over when it has no answer.
 
 | Language | GigaAM Multilingual v2 ● | Scribe v3 ● |
 | :-- | --: | --: |
