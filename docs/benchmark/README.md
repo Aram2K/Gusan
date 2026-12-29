@@ -31,7 +31,7 @@ Mistakes in 100 words, and how long a short dictation takes to come back. 61 cli
 
 Mistakes in 100 words on [FLEURS](https://huggingface.co/datasets/google/fleurs): real people reading aloud (letters for Chinese and Japanese). 16 clips a language, 60 for Armenian: differences under about 3 mean little. Empty: the model does not take the language; can't: more than 60 wrong.
 
-| Language | GigaAM Multilingual v2 | Scribe v3 ● | Scribe v2 | GPT Transcribe ● | GPT-4o Transcribe ● | Voxtral Mini ● | Solaria 3 ● | Solaria-1 ● | Ink Whisper ● |
+| Language | GigaAM Multilingual v2 ● | Scribe v3 ● | Scribe v2 | GPT Transcribe ● | GPT-4o Transcribe ● | Voxtral Mini ● | Solaria 3 ● | Solaria-1 ● | Ink Whisper ● |
 | :-- | --: | --: | --: | --: | --: | --: | --: | --: | --: |
 | English | 5.0 | 4.5 | 4.7 | 3.1 | **2.5** | 4.2 | 3.3 | 6.1 | 5.0 |
 | French | 8.2 | 5.5 | **3.3** | 6.6 | 5.3 | 8.4 | 6.9 | 8.6 | 8.6 |
@@ -59,7 +59,7 @@ Mistakes in 100 words on 600 recordings of real people: 300 from FLEURS, 300 fro
 
 | Model | Runs | All | FLEURS | Common Voice |
 | :-- | --: | --: | --: | --: |
-| GigaAM Multilingual v2 | open, on a small graphics card | **4.5** | **4.4** | 4.8 |
+| GigaAM Multilingual v2 ● | open, on a small graphics card | **4.5** | **4.4** | 4.8 |
 | Scribe v3 ● | cloud | 5.6 | 4.9 | 7.5 |
 | Scribe v2 | cloud | 6.5 | 5.6 | 9.0 |
 | Lapillus-v2 with its language model | open, on your own computer | 8.3 | 9.6 | 4.7 |
@@ -79,7 +79,7 @@ Mistakes in 100 words on 500 recordings, 100 of each kind: free speech in parlia
 
 | Model | Parliament | Lori | Western | Mush | Artsakh |
 | :-- | --: | --: | --: | --: | --: |
-| GigaAM Multilingual v2 | **10.2** | **26.7** | **46.2** | **46.5** | 62.7 |
+| GigaAM Multilingual v2 ● | **10.2** | **26.7** | **46.2** | **46.5** | 62.7 |
 | Scribe v3 ● | 12.4 | 34.0 | 49.4 | 53.1 | **62.2** |
 | Scribe v2 | 15.6 | 43.2 | 50.9 | 59.7 | 67.2 |
 | GPT Transcribe ● | 17.1 | 43.6 | 54.5 | 54.0 | 69.5 |
