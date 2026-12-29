@@ -652,7 +652,11 @@ def build_messages(text, mode, source_lang="auto", target_lang="en", vocab_block
             "Output Markdown bullets only - at most 6, under 90 words in total: what "
             "has been discussed, any decisions, open questions; put the most recent "
             "developments last and bold the key phrase of each bullet. No headings, "
-            "no preamble. Never invent facts or names."
+            "no preamble. Never invent facts or names. "
+            "In a longer meeting the text is your own NOTES OF THE EARLIER PARTS and then the "
+            "TRANSCRIPT OF THE LATEST PART: write the summary of the whole meeting from both. "
+            "The earlier parts count as much as the latest one: decisions, prices, dates, names "
+            "and tasks first, small talk never."
         )
     else:
         instruction = "Rewrite this text clearly while preserving meaning. Output only the result."
@@ -785,6 +789,34 @@ def run_managed_action(text, mode, token, source_lang="auto", target_lang="en",
     if raw.strip() and not text:
         raise ActionAPIError(THOUGHT_ONLY)      # never paste nothing in silence
     return text
+
+
+def finish_dictation(messages, token, timeout_s):
+    """A dictation's last touch by Gusan Cloud's quick writer (smart_dictation.py). One try, never longer than
+    ``timeout_s`` in all: the caller pastes without it. The connection is kept, so the next one is quicker."""
+    if not token:
+        raise ActionAPIError("Not signed in.")
+    box = {}
+
+    def run():
+        try:
+            if not _finish_session:
+                _finish_session.append(requests.Session())
+            box["r"] = _finish_session[0].post(SMART_ACTION_URL, json={"messages": messages, "max_tokens": 900, "mode": "smart_auto"},
+                                    headers={"Authorization": f"Bearer {token}"}, timeout=timeout_s)
+        except Exception as e:
+            box["e"] = e
+    t = threading.Thread(target=run, daemon=True, name="finish-dictation")
+    t.start()
+    t.join(timeout_s)                       # (requests' own timeout is per read, not for the whole answer)
+    resp = box.get("r")
+    if resp is None:
+        raise ActionAPIError("No answer in time." if "e" not in box else f"Network error: {type(box['e']).__name__}")
+    _raise_for_managed_status(resp)
+    return strip_think(_json_or_error(resp).get("text") or "", _answer_family(resp) in ("deepseek", "qwen"))
+
+
+_finish_session = []             # one kept connection, made at the first use
 
 
 # The Gusan Cloud AI writers the app can ask for (cfg "cloud_writer_model"; "" = the server's own

@@ -2971,7 +2971,7 @@ class SettingsPage(QWidget):
         fb.clicked.connect(lambda _=False: self._feedback())
         self.feedback_button = fb
         rows.append(self._row("Send feedback", fb, hint="Ideas, bugs, a language you need."))
-        # The credit NVIDIA's licence asks for (CC BY 4.0), shown while the Armenian model is
+        # The credit the makers' licence asks for (CC BY 4.0), shown while the Armenian model is
         # listed anywhere in the app (speech_hy.listed): on this computer, or ready to download.
         credit = speech_hy.credit()
         cbtn = Button(credit["name"], "link", "s")
@@ -2979,8 +2979,7 @@ class SettingsPage(QWidget):
         cbtn.clicked.connect(lambda _=False, u=credit["url"]: open_url(u))
         self.credit_button = cbtn
         self.row_credit = self._row("Armenian speech model", cbtn,
-                                    hint="By NVIDIA, license %s. Converted for Gusan; not made or endorsed by NVIDIA."
-                                         % credit["license"])
+                                    hint=credit["hint"])
         self.row_credit.setVisible(bool(speech_hy.listed()))
         rows.append(self.row_credit)
         links = QFrame()

@@ -40,6 +40,7 @@ if __name__ == "__main__":
     # must get THIS module - a second copy would load its own config.
     sys.modules.setdefault("main", sys.modules["__main__"])
 import collections
+import dataclasses
 import threading
 import time
 import json
@@ -81,6 +82,7 @@ import auth
 import entitlements
 import pill_copy
 import text_cleanup
+import smart_dictation
 import vocabulary
 import hotkeys
 import speech_langs
@@ -246,6 +248,9 @@ DEFAULT = {
     "cleanup_strip_hallucinations": True,
     "cleanup_strip_artifacts": True,
     "cleanup_remove_fillers": True,    # ON: um / uh / you know are dropped (a saved False stays False)
+    # What you say about the words is done to them (smart_dictation.py): "dot com", spelled names, "no, Wednesday",
+    # "new paragraph". Alt+R only. Rules on this computer; Gusan Cloud is asked only about a take it already heard.
+    "smart_dictation": True,
     "cleanup_replacements": [],        # [{"from": "pyside 6", "to": "PySide6"}]
     "cleanup_custom_hallucinations": [],
     # Custom vocabulary (vocabulary.py). "initial_prompt" above is kept as a
@@ -889,17 +894,7 @@ MODELS = {
     "large-v3":       {"min_ram": 8,  "speed_rank": 6, "quality": "Best",        "size": "3 GB"},
 }
 
-LANG_NAMES = {
-    "auto":  "Auto-detect",
-    "multi": "Mixed languages",
-    "en":    "English",
-    "ar":    "Arabic",
-    "hy":    "Armenian",
-    "fr":    "French",
-    "de":    "German",
-    "ru":    "Russian",
-    "es":    "Spanish",
-}
+LANG_NAMES = dict(speech_langs.picker_languages(("auto", "Auto-detect"), ("multi", "Mixed languages")))
 
 # Languages Mistral Voxtral transcription accepts (ISO-639-1). Anything else -
 # including our "auto"/"multi" pseudo-codes - is omitted so we never send an
@@ -3234,9 +3229,12 @@ class AudioRecorder:
         return AudioRecorder._backend(self) == "managed"
 
     def _live_engine(self, capture_mode):
-        """The real-time engine of this take (live_stt.ENGINE_*), or None (the pieces only). Only Fast streams: to
-        Gladia, or for a language Gladia writes poorly (speech_langs.LIVE_POOR: Armenian) to OpenAI
-        gpt-live-transcribe. Best accuracy never does - its text is its own engines' (ElevenLabs Scribe v2 first, the
+        """The real-time engine of this take (live_stt.ENGINE_*), or None (the pieces only). Only Fast streams, to
+        Gladia. A dictation or Smart Action set to a language Gusan Cloud reads best from finished pieces
+        (speech_langs.PIECES_BEST: Armenian, Azerbaijani, Kazakh, Kyrgyz, Tajik, Uzbek - GigaAM first, the founder's
+        pick 2026-12-29) does not: the pieces are ready as soon, and the bar shows no words while you speak. A
+        meeting in Armenian keeps OpenAI gpt-live-transcribe for its live view (Gladia writes it poorly,
+        speech_langs.LIVE_POOR); its transcript is the pieces'. Best accuracy never does - its text is its own engines' (ElevenLabs Scribe v2 first, the
         founder's pick for Armenian 2026-11-07; for every language since 2026-11-09: a live text in Best accuracy
         was Gladia's, not the more accurate engines the row names).
 
@@ -3256,8 +3254,10 @@ class AudioRecorder:
                                               or cfg.get(engine_choice.SPEECH_PROFILE_KEY))
         if profile != engine_choice.CLOUD_FAST:
             return None
-        if AudioRecorder._lang_setting(self) in speech_langs.LIVE_POOR:
-            return live_stt.ENGINE_OPENAI
+        lang = AudioRecorder._lang_setting(self)
+        if lang in speech_langs.PIECES_BEST:
+            live_view = lang in speech_langs.LIVE_POOR and AudioRecorder._is_meeting(self, capture_mode)
+            return live_stt.ENGINE_OPENAI if live_view else None
         return live_stt.ENGINE_GLADIA
 
     def _start_live(self, capture_mode):
@@ -3343,8 +3343,8 @@ class AudioRecorder:
                         session.failed or ("audio missing" if session.dropped_audio else "empty"))
             return None
         engine = getattr(session, "engine", "gladia")
-        poor = [speech_langs.LIVE_POOR[c] for c in (getattr(session, "languages", None) or ())
-                if c in speech_langs.LIVE_POOR] if engine == "gladia" else []
+        poor = [speech_langs.PIECES_BEST[c] for c in (getattr(session, "languages", None) or ())
+                if c in speech_langs.PIECES_BEST] if engine == "gladia" else []
         if poor:
             logger.info("Real-time transcript not used (%s heard: Gusan Cloud's engines write it better): the "
                         "pieces' text instead", poor[0])
@@ -5091,7 +5091,7 @@ class AppController(QObject):
     _TRACKED_SETTINGS = (
         "backend", "whisper_model", "action_model", "language",
         "translate_target", "meeting_audio_mode", "save_history",
-        "cleanup_enabled", "restore_clipboard",
+        "cleanup_enabled", "smart_dictation", "restore_clipboard",
         "smart_actions_hotkey", "smart_actions_speech_model",
         "live_assist_speech_model", "meeting_speech_model",
         "captions_on", "captions_language", "captions_who", "captions_in_share", "captions_size",
@@ -8115,6 +8115,35 @@ class AppController(QObject):
             logger.debug("text cleanup failed; using raw transcript", exc_info=True)
             return text
 
+    def _finish_dictation(self, raw_text, text, backend="local", cloud_heard_it=False):
+        """What Alt+R pastes: the dictation with what was said about its words done to them (smart_dictation). ``text``
+        is the cleaned transcript, returned as it is when the setting is off or anything fails. Worker thread.
+
+        Gusan Cloud may be asked about the few sentences the rules leave open - only when Gusan Cloud transcribed this
+        very take (words heard on this computer never leave it), for a Pro account, never in Privacy mode."""
+        cfg = getattr(self, "cfg", None) or {}
+        if not cfg.get("smart_dictation", True):
+            return text
+        try:
+            opts = text_cleanup.options_from_config(cfg)
+            if not cfg.get("cleanup_enabled", True):
+                opts = text_cleanup.CleanupOptions(
+                    strip_hallucinations=False, strip_artifacts=False, collapse_repeats=False, remove_fillers=False,
+                    replacements=opts.replacements)
+            said = text_cleanup.clean(raw_text, options=dataclasses.replace(opts, remove_fillers=False))
+            if opts.remove_fillers:
+                said = text_cleanup.drop_noises(said)
+            if not said:
+                return text
+            ask = None
+            if (backend == "managed" and cloud_heard_it and not cfg.get("privacy_mode") and self.is_pro()):
+                def ask(messages, timeout_s):
+                    return action_api.finish_dictation(messages, self.auth.get_access_token(), timeout_s)
+            return text_cleanup.drop_fillers(smart_dictation.finish(said, ask), options=opts) or text
+        except Exception:
+            logger.warning("smart dictation failed; the cleaned words are pasted", exc_info=True)
+            return text
+
     @staticmethod
     def should_restore_clipboard(pasted, restore_enabled, prev_was_text, still_ours):  # (kept for old callers)
         """Whether to put the user's previous clipboard back after a paste.
@@ -8419,7 +8448,7 @@ class AppController(QObject):
             return
 
         # Only a take started by the Smart Actions shortcut runs as one: Alt+R
-        # always pastes the exact words (output_action is never read).
+        # pastes what was said (output_action is never read).
         action_mode = oneshot or actions.ACTION_TRANSCRIBE_ONLY
         output_text = text
 
@@ -8435,6 +8464,8 @@ class AppController(QObject):
                 )
 
         pill_kind = None
+        if action_mode == actions.ACTION_TRANSCRIBE_ONLY:
+            output_text = AppController._finish_dictation(self, raw_text, text, used_backend, cloud_heard_it=not capped)
         if action_mode != actions.ACTION_TRANSCRIBE_ONLY:
             # The pill says what is being written while the smart action runs
             # ("Writing your email · Gusan Cloud"): a guess from the words
@@ -8512,7 +8543,7 @@ class AppController(QObject):
             # type, copied and shown in the card.
             AppController._deliver_smart_result(self, output_text, pill_kind, sources)
         else:
-            pasted = self._paste_via_clipboard(output_text)   # the exact words, untouched
+            pasted = self._paste_via_clipboard(output_text)   # as plain text
             self.overlay.call_soon(self.overlay.show_done, pasted)
 
         if action_event is not None:

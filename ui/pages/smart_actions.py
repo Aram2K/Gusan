@@ -4,7 +4,7 @@ Smart Actions have their own shortcut (cfg ``smart_actions_hotkey``, default
 "alt+s", Control+S on a Mac); the dictation shortcut (Alt+R) always pastes the
 exact words. There is no on/off switch: the hero draws the Smart Actions
 shortcut as big keycaps, "Press, say what you want, press again." and a muted
-"<Alt + R> pastes your exact words." (the real dictation keys). Free users see
+"<Alt + R> pastes what you said." (the real dictation keys). Free users see
 a quiet tries counter here (and only here); used up = ONE Upgrade button;
 guests get "Sign up free"; Pro reads "Unlimited". "How it works" (2.1.12,
 ui/pages/smart_demo.py) plays the examples one after another (Email, To-do,
@@ -122,7 +122,7 @@ RECENT_MAX = 5
 
 HERO_LINE = "Press, say what you want, press again."
 HERO_LINE_TWO = "Press, say what you want,\npress again."     # when one line doesn't fit
-EXACT_TEXT = "pastes your exact words."
+EXACT_TEXT = "pastes what you said."
 SET_SHORTCUT = "Set shortcut"
 
 # Settings that change what this page shows.
@@ -808,7 +808,7 @@ class SmartActionsPage(RailLayoutMixin, QWidget):
         col.addWidget(self.hero_line)
         sub = QHBoxLayout()
         sub.setSpacing(8)
-        # "<Alt + R> pastes your exact words." with the real dictation keys.
+        # "<Alt + R> pastes what you said." with the real dictation keys.
         self.exact_keys = Keycaps.from_hotkey(dictation_hotkey(self.app), parent=w)
         sub.addWidget(self.exact_keys, 0, Qt.AlignVCenter)
         self.exact_label = _text(EXACT_TEXT, "muted", 13.5, 400, w)

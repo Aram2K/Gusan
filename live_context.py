@@ -30,7 +30,8 @@ SOLVE_SCREEN = ("Solve the problem or answer the question shown on my screen. "
 _LANG_NAMES = {"en": "English", "de": "German", "fr": "French", "es": "Spanish",
                "it": "Italian", "pt": "Portuguese", "nl": "Dutch", "ru": "Russian",
                "hy": "Armenian", "tr": "Turkish", "zh": "Chinese", "ja": "Japanese",
-               "ar": "Arabic"}
+               "ar": "Arabic", "az": "Azerbaijani", "kk": "Kazakh", "ky": "Kyrgyz", "tg": "Tajik",
+               "uz": "Uzbek"}
 
 
 # What the user writes as "Context" is a STANDING INSTRUCTION: the first block of every

@@ -151,7 +151,7 @@ MODEL_NOTES = {
 
 # ── Gusan Cloud speech: two PROFILES (transcribe-proxy) ───────────────────────────
 # Gusan Cloud is a service that CHOOSES the engine: the request says "fast" or "best" (its "model"
-# field) and the server tries its engines in order - ElevenLabs Scribe v2, Voxtral Mini (only for the
+# field) and the server tries its engines in order - ElevenLabs Scribe, Cartesia Ink Whisper, Voxtral Mini (only for the
 # languages it covers), GPT Transcribe, ... - and answers with the one that REALLY ran (the answer's
 # "model" and X-Gusan-Model). So a picker names the PROFILE, never a model it cannot promise, and every
 # line, card and History entry that says what transcribed names the model from that answer
@@ -178,31 +178,30 @@ CLOUD_PROFILE_NAMES = {CLOUD_FAST: "Fast", CLOUD_BEST: "Best accuracy",
 # What each profile tries, first to last (transcribe-proxy FAST_ORDER / BEST_ORDER, the first three; the Gladia
 # profiles try their two Gladia models, then the BEST order; the server may change an order without an app update,
 # so the line says what it tries, not what it will use).
-CLOUD_PROFILE_NOTES = {CLOUD_FAST: "ElevenLabs Scribe v2 · Mistral Voxtral · OpenAI GPT Transcribe",
-                       CLOUD_BEST: "ElevenLabs Scribe v2 · OpenAI GPT Transcribe · GPT-4o Transcribe",
-                       CLOUD_GLADIA: "Gladia Solaria 3 · Gladia Solaria 1 · ElevenLabs Scribe v2"}
+CLOUD_PROFILE_NOTES = {CLOUD_FAST: "ElevenLabs Scribe · Cartesia Ink Whisper · Mistral Voxtral",
+                       CLOUD_BEST: "ElevenLabs Scribe · OpenAI GPT Transcribe · GPT-4o Transcribe",
+                       CLOUD_GLADIA: "Gladia Solaria 3 · Gladia Solaria 1 · ElevenLabs Scribe"}
 _PROFILE_ALIASES = {"best": CLOUD_BEST, "gemini-2.5-pro": CLOUD_BEST, "fast": CLOUD_FAST,
                     "gladia": CLOUD_GLADIA, "gladia-fusion": CLOUD_GLADIA}
 # Real-time (live_stt.py): a dictation or Smart Action on Gusan Cloud streams to Gladia Solaria 1 live first; the
 # profile's own engines are its backup. So their rows name it first (Live Assistant and files don't stream).
 REALTIME_ENGINE = "Gladia Solaria 1 live"
-# Set to a language Gladia writes poorly (Armenian, speech_langs.LIVE_POOR): Fast streams to OpenAI's live model,
-# then the Fast profile's engines that cover it (no Voxtral: transcribe-proxy keeps Armenian off it); Best accuracy
-# does not stream (its own line: ElevenLabs Scribe v2 first).
-REALTIME_POOR_FAST_NOTE = "OpenAI GPT Live Transcribe · ElevenLabs Scribe v2 · OpenAI GPT Transcribe"
+# Set to a language Gusan Cloud reads best from finished pieces (speech_langs.PIECES_BEST: Armenian, Azerbaijani,
+# Kazakh, Kyrgyz, Tajik, Uzbek): GigaAM first on both profiles, then the engines that cover it (transcribe-proxy).
+PIECES_BEST_NOTE = "GigaAM Multilingual v2 · ElevenLabs Scribe · OpenAI GPT Transcribe"
 
 
 def realtime_note(profile, cfg=None):
     """The second line of a dictation / Smart Actions Gusan Cloud row. Fast: Gladia live, then the profile's first two
     engines (its backup). Best accuracy never streams (main.AudioRecorder._live_engine): its own line, ElevenLabs
-    Scribe v2 first. Without real-time (cfg live_stt off, Privacy mode) the profile's own line."""
+    Scribe first. Without real-time (cfg live_stt off, Privacy mode) the profile's own line. Set to a language of
+    speech_langs.PIECES_BEST: that language's engines, on either profile."""
     cfg = cfg or {}
     note = CLOUD_PROFILE_NOTES[profile]
+    if speech_langs.normalize(cfg.get("language"), default="auto") in speech_langs.PIECES_BEST:
+        return PIECES_BEST_NOTE
     if profile != CLOUD_FAST or cfg.get("privacy_mode") or not cfg.get("live_stt", True):
         return note
-    import speech_langs
-    if speech_langs.normalize(cfg.get("language"), default="auto") in speech_langs.LIVE_POOR:
-        return REALTIME_POOR_FAST_NOTE
     return " · ".join([REALTIME_ENGINE] + note.split(" · ")[:2])
 
 
@@ -341,13 +340,13 @@ def _whisper_rows(group=GROUP_THIS_COMPUTER):
 
 
 # The Armenian model's row (speech_hy.py), in every picker that lists models on this computer: its real
-# name (NVIDIA is credited in it), LOCAL, and one muted line that says what it is good for. "Armenian
+# name (its makers are credited in the tip), LOCAL, and one muted line that says what it is good for. "Armenian
 # only" is the whole explanation of why another language is read by Whisper instead: a model picked for a
 # language it does not read is never silently ignored - the line says it, and the recorder keeps a Whisper
 # model for every other language (AudioRecorder.engine_model).
 HY_ROW_NOTE = "Armenian only · about {size} · free, works offline"
 HY_ROW_NOTE_READY = "Armenian only · free, works offline"
-HY_ROW_TIP = "Model by NVIDIA (CC BY 4.0)"
+HY_ROW_TIP = "Model by cqwerity, davitlive5 and NVIDIA (CC BY 4.0)"
 
 
 def hy_status():
@@ -368,7 +367,7 @@ def hy_row(group=GROUP_THIS_COMPUTER):
     import speech_hy
     if not speech_hy.listed():
         return None
-    info = hardware.HY_INFO
+    info = hardware.hy_info()
     note = HY_ROW_NOTE_READY if speech_hy.ready() else HY_ROW_NOTE.format(size=info.size)
     row = speech_row(info.id, info.real, "local", group, note=note, model=info.real, plain=info.plain)
     row["tip"] = (row["tip"] + ". " if row["tip"] else "") + HY_ROW_TIP
@@ -654,7 +653,9 @@ MODEL_NAMES = {
     "voxtral-mini-latest": "Voxtral Mini", "voxtral-mini-2602": "Voxtral Mini 2602",
     "voxtral-mini-2507": "Voxtral Mini 2507",
     # What Gusan Cloud's server can answer with (transcribe-proxy: the answer's "model" / X-Gusan-Model).
-    "scribe_v2": "ElevenLabs Scribe v2", "gpt-transcribe": "GPT Transcribe",
+    "gigaam-multilingual-v2": "GigaAM Multilingual v2",
+    "scribe_v3": "ElevenLabs Scribe v3", "scribe_v2": "ElevenLabs Scribe v2",
+    "ink-whisper": "Cartesia Ink Whisper", "gpt-transcribe": "GPT Transcribe",
     "gpt-4o-transcribe": "GPT-4o Transcribe", "gpt-4o-mini-transcribe": "GPT-4o mini Transcribe",
     "whisper-1": "Whisper (OpenAI)",
     "solaria-1": "Gladia Solaria-1", "solaria-3": "Gladia Solaria-3",
@@ -677,7 +678,7 @@ def _speech_info(model_id):
     pickers list it only while speech_hy.listed()), else None."""
     info = SPEECH_MODELS.get(model_id)
     if info is None and model_id == hardware.HY_MODEL_ID:
-        i = hardware.HY_INFO
+        i = hardware.hy_info()
         info = (i.plain, i.real, i.size, f"{i.memory_gb} GB")
     return info
 
@@ -688,7 +689,7 @@ def speech_plain(model_id):
 
 
 def speech_model_name(model_id):
-    """'small' -> 'Whisper Small'; 'hy-fastconformer' -> 'NVIDIA FastConformer Armenian'."""
+    """'small' -> 'Whisper Small'; 'hy-fastconformer' -> 'Chepr 2 Armenian'."""
     info = _speech_info(model_id)
     return info[1] if info else f"Whisper {str(model_id or '').title()}".strip()
 

@@ -19,6 +19,8 @@ ACTION_SUMMARIZE = "summarize"
 ACTION_MEETING_NOTES = "meeting_notes"
 ACTION_LIVE_ASSIST = "live_assist"       # real-time copilot (ui/live_assist.py)
 ACTION_LIVE_RECAP = "live_recap"         # rolling "so far" summary during a call
+RECAP_EARLIER = "NOTES OF THE EARLIER PARTS:"         # the live recap of a longer meeting: notes, then the latest talk
+RECAP_LATEST = "TRANSCRIPT OF THE LATEST PART:"
 ACTION_LIVE_RULE = "live_rule"           # the Live Assistant's standing instruction run on every piece of the talk
 ACTION_MEETING_CHAT = "meeting_chat"     # "Ask about this meeting" (meeting_chat.py): free-form questions on one meeting
 ACTION_LIVE_PEOPLE = "live_people"       # the names of the people on the call, read off the Live Assistant's screenshot
@@ -236,6 +238,11 @@ def _managed_answer(text, mode, token, **kw):
     return action_api.run_managed_action_stream(text, mode, token, on_token, **kw)
 
 
+def recap_of_parts(notes, latest):
+    """What the live recap of a longer meeting is written from: the notes of its earlier parts and the latest talk."""
+    return "\n".join([RECAP_EARLIER, *notes, "", RECAP_LATEST, latest.strip()])
+
+
 def process(text, mode, source_lang="auto", target_lang="en", model=RULE_BASED_ID, config=None):
     mode = normalize_action_mode(mode)
     model = normalize_action_model(model)
@@ -408,6 +415,8 @@ def process(text, mode, source_lang="auto", target_lang="en", model=RULE_BASED_I
     if mode == ACTION_LIVE_ASSIST:
         return _live_assist_basic(text)
     if mode == ACTION_LIVE_RECAP:
+        if text.startswith(RECAP_EARLIER):
+            raise ActionError("No AI engine answered: the summary on screen stays.")
         return _summarize_extractive(text)
     if mode == ACTION_TRANSLATE:
         try:

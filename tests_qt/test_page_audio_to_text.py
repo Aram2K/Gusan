@@ -346,7 +346,7 @@ def test_language_list_and_model_list(build, store):
     page, _ = build()
     langs = [page.lang_combo.itemText(i) for i in range(page.lang_combo.count())]
     assert langs == ["Detect automatically", "Mixed languages", "English", "Arabic", "Armenian",
-                     "French", "German", "Russian", "Spanish"]
+                     "French", "German", "Russian", "Spanish", "Azerbaijani", "Kazakh", "Kyrgyz", "Tajik", "Uzbek"]
     box = page.model_combo
     names = [box.itemData(i, Qt.UserRole + 1) for i in box.row_indexes()]
     assert names == ["Automatic", "Best accuracy", "Gladia Solaria", "Whisper Tiny", "Whisper Base",
@@ -354,7 +354,7 @@ def test_language_list_and_model_list(build, store):
     assert box.itemText(box.findData("large-v3-turbo")) == "Whisper Large v3 Turbo · Local"
     assert box.itemText(box.findData("cloud")) == "Best accuracy · Cloud · Pro"
     assert box.row_note(box.findData("medium")) == "Accurate"
-    assert box.row_note(box.findData("cloud")) == "ElevenLabs Scribe v2 · OpenAI GPT Transcribe · GPT-4o Transcribe"
+    assert box.row_note(box.findData("cloud")) == "ElevenLabs Scribe · OpenAI GPT Transcribe · GPT-4o Transcribe"
     assert box.headings() == ["Gusan Cloud", "On this computer"]
     box.showPopup()
     QApplication.processEvents()

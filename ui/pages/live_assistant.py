@@ -104,6 +104,7 @@ from PySide6.QtWidgets import (QBoxLayout, QButtonGroup, QComboBox, QFrame, QGra
 import hotkeys
 import live_context
 import meeting_titles
+import speech_langs
 from ui import live_docs_ui, theme
 from ui.components import (Button, Card, Chip, IconButton, PageHeader, ProTag, Segmented,
                            SettingRow, SettingsRail, Toggle, icons, label, row_actions)
@@ -132,13 +133,8 @@ STATUS_WORD_DEFAULT = "Visible"
 
 # value -> shown name. "" follows Dictation / the call (see the notes above).
 # The call language "" (Dictation's language) has no row of its own: the picker shows that language (_sync_key).
-CALL_LANGS = [("auto", "Detect automatically"),
-              ("multi", "Mixed languages"), ("en", "English"), ("ar", "Arabic"),
-              ("hy", "Armenian"), ("fr", "French"), ("de", "German"), ("ru", "Russian"),
-              ("es", "Spanish")]
-ANSWER_LANGS = [("", "Same as the call"), ("en", "English"), ("ar", "Arabic"),
-                ("hy", "Armenian"), ("fr", "French"), ("de", "German"), ("ru", "Russian"),
-                ("es", "Spanish")]
+CALL_LANGS = speech_langs.picker_languages(("auto", "Detect automatically"), ("multi", "Mixed languages"))
+ANSWER_LANGS = speech_langs.picker_languages(("", "Same as the call"))
 
 CLOUD_LIVE_MODEL = "DeepSeek V4.1 Flash"    # engine_choice.CLOUD_LIVE_MODEL (read from there)
 LOCAL_DEFAULT_MODEL = "Qwen 1.5B"

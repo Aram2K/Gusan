@@ -13,7 +13,7 @@ picker lists REAL model names with a small chip for where each runs - LOCAL (thi
 
     Automatic · Fast  [CLOUD] [PRO]                 (names what it picks right now)
     ON THIS COMPUTER    Whisper Small [LOCAL] ...   (a download icon on one that is not here)
-                        NVIDIA FastConformer Armenian [LOCAL]   (once it is available: see ui/hy_model.py)
+                        Chepr 2 Armenian [LOCAL]   (once it is available: see ui/hy_model.py)
     GUSAN CLOUD         Fast / Best accuracy  [CLOUD] [PRO]     (the server chooses the model)
     YOUR OWN KEY        Gemini 2.5 Pro · your Google key [CLOUD]   (once a Google key is saved)
 

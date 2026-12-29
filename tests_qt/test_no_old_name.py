@@ -56,7 +56,7 @@ def test_the_rule():
     for fine in ("Transcribe a file", "Transcribe only", "Done. Transcribe another one?",
                  "TranscribeApp-Windows-Setup.exe", "Transcribed on this computer", "Gusan", "",
                  "GPT Transcribe", "GPT-4o Transcribe", "GPT-4o mini Transcribe", "Fast · GPT Transcribe · Cloud",
-                 "OpenAI GPT Live Transcribe · ElevenLabs Scribe v2 · OpenAI GPT Transcribe"):
+                 "GigaAM Multilingual v2 · ElevenLabs Scribe · OpenAI GPT Transcribe"):
         assert old_names(fine) is None, fine
 
 

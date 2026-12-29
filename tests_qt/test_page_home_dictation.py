@@ -622,7 +622,8 @@ def test_dictation_builds_for_every_plan(dict_page, tier):
     rail_rows = [r.label.text() for r in page.rail.rows() if not r.isHidden()]
     # "Press or hold" is offered where holding can be watched (Windows: win_hotkeys.key_down)
     hold = ["Press or hold"] if sys.platform == "win32" else []
-    assert rail_rows == ["Shortcut", "Language", "Model", "Clean up mistakes", "Remove filler words", *hold,
+    assert rail_rows == ["Shortcut", "Language", "Model", "Clean up mistakes", "Remove filler words",
+                         "Smart dictation", *hold,
                          "Dictation bar look", "Hide bar in screen shares", "Gusan Cloud speech"]
     assert [r.label.text() for r in page.rail.rows()][2] == "Languages you mix"
     assert page.row_mix.isHidden()
@@ -633,7 +634,7 @@ def test_dictation_builds_for_every_plan(dict_page, tier):
     assert page.shortcut.hotkey() == "alt+r"
     assert [page.language.itemText(i) for i in range(page.language.count())] == [
         "Detect automatically", "Mixed languages", "English", "Arabic", "Armenian", "French", "German", "Russian",
-        "Spanish"]
+        "Spanish", "Azerbaijani", "Kazakh", "Kyrgyz", "Tajik", "Uzbek"]
     # D7: no "Pastes" control; one quiet line points to Smart Actions' own shortcut.
     assert not hasattr(page, "mode")
     assert page.smart_line_text() == "For emails, lists and translations press Alt + S · Smart Actions"
@@ -661,6 +662,19 @@ def test_languages_you_mix(dict_page):
     page.on_setting_changed("language")
     assert page.row_mix.isHidden()
     assert all(cb.accessibleName() or cb.text() for cb in page.mix_checks.values())
+
+
+def test_no_language_name_is_cut_off_in_the_mix(shell, qapp):
+    win, _app_ = shell("pro", language="multi", mix_languages=["en", "hy", "az"])
+    win.resize(1280, 860)
+    win.show()
+    win.open("dictation")
+    for _ in range(6):
+        qapp.processEvents()
+    page = win.page("dictation")
+    cut = {cb.text(): (cb.width(), cb.sizeHint().width()) for cb in page.mix_checks.values()
+           if cb.width() < cb.sizeHint().width()}
+    assert not page.row_mix.isHidden() and not cut
 
 
 def test_dictation_list_leaves_out_meetings_and_smart_actions(dict_page):

@@ -713,7 +713,9 @@ def _messages_for(mode, text, source_lang, target_lang, vocab_block="", notes_wo
             "Keep a running summary of an ongoing meeting from the transcript so far "
             "(speech recognition, may be imperfect). Output Markdown bullets only, at "
             "most 6, under 90 words: what has been discussed, decisions, open "
-            "questions - most recent last. No headings, no preamble, never invent."
+            "questions - most recent last. No headings, no preamble, never invent. If the text is "
+            "NOTES OF THE EARLIER PARTS and a TRANSCRIPT OF THE LATEST PART, sum up the whole meeting "
+            "from both: the earlier parts count as much as the latest one."
         )
     elif mode == "live_assist":
         # Tighter than the cloud prompt - small local models follow short,

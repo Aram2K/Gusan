@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (QApplication, QBoxLayout, QCheckBox, QComboBox, Q
 
 import meeting_titles
 import rich_text
+import speech_langs
 from app_info import APP_NAME
 from ui import privacy_prompt, theme
 from ui.components import clipboard as rich_clipboard
@@ -58,9 +59,7 @@ NARROW_W, WIDE_W = 852, 868         # the page is narrower than this: the column
                                     # number is where it goes back: no flicker while a scroll bar comes and goes)
 
 # ── words ────────────────────────────────────────────────────────────────────
-LANGS = (("auto", "Detect automatically"), ("multi", "Mixed languages"), ("en", "English"),
-         ("ar", "Arabic"), ("hy", "Armenian"), ("fr", "French"), ("de", "German"),
-         ("ru", "Russian"), ("es", "Spanish"))
+LANGS = tuple(speech_langs.picker_languages(("auto", "Detect automatically"), ("multi", "Mixed languages")))
 LANG_LABEL = dict(LANGS)
 # meeting_session audio modes -> (plain words, leading icons)
 AUDIO_MODES = {

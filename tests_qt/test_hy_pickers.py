@@ -3,7 +3,7 @@
 * hidden until it is available (speech_hy.listed): no row, no card, nothing until then; the manifest
   lookup (app.downloads.refresh_catalog) runs when a page that would list it opens, and
   ``catalog_changed`` makes the row appear on its own;
-* the row: "NVIDIA FastConformer Armenian", LOCAL, "Armenian only · about 105 MB · free, works
+* the row: "Chepr 2 Armenian", LOCAL, "Armenian only · about 105 MB · free, works
   offline", under "On this computer" next to the Whisper models, with the download icon;
 * a pick of it that is not on this computer asks first (Download / Not now), then downloads with a
   progress line and a Cancel that stops it and puts the automatic choice back; Privacy mode does not
@@ -201,7 +201,7 @@ def test_the_row_in_every_picker(live_build, page_for, audio_build, hy_listed):
     page.speech.refresh()
     box = page.speech.combo
     rows = _rows(box)
-    assert rows[HY] == "NVIDIA FastConformer Armenian · Local"
+    assert rows[HY] == "Chepr 2 Armenian · Local"
     i = box.findData(HY)
     assert box.row_tags(i) == ("local",) and box.row_note(i) == NOTE
     assert box.choice_mark(i) == "download"                                    # not on this computer: the icon
@@ -238,7 +238,8 @@ def test_the_row_says_it_is_armenian_only_in_its_tooltip_and_credits_nvidia(live
     from PySide6.QtCore import Qt
     tip = box.itemData(box.findData(HY), Qt.ToolTipRole)
     assert "NVIDIA" in str(tip) and "CC BY 4.0" in str(tip) and "Runs on this computer" in str(tip)
-    assert "NVIDIA" in box.itemText(box.findData(HY))
+    assert "cqwerity" in str(tip) and "davitlive5" in str(tip)
+    assert "Chepr 2" in box.itemText(box.findData(HY))
 
 
 # ═════════════════════════════ the Live Assistant ═════════════════════════════
@@ -248,11 +249,11 @@ def test_live_a_pick_asks_then_downloads_and_the_line_shows_the_progress(live_bu
     page.speech.refresh()
     _click_row(page.speech.combo, HY)
     assert asked.calls == [("Download the Armenian model?",
-                            "NVIDIA FastConformer Armenian · 105 MB. Free, works offline. "
+                            "Chepr 2 Armenian · 105 MB. Free, works offline. "
                             "The Live Assistant will use it for Armenian.", "Download", "Not now")]
     assert app.downloads.started == [HY]
     assert app.cfg["live_assist_speech_model"] == HY
-    assert page.speech.line.text() == "NVIDIA FastConformer Armenian · downloading 42%"
+    assert page.speech.line.text() == "Chepr 2 Armenian · downloading 42%"
     assert not page.speech.cancel_button.isHidden()
 
 
@@ -286,7 +287,7 @@ def test_live_when_it_is_here_the_line_says_it_is_armenian_only(live_build, hy_l
     app.downloads = HyDownloads(hy="ready")
     page.speech.refresh()
     assert page.speech.combo.currentData() == HY
-    assert page.speech.line.text() == "NVIDIA FastConformer Armenian · Local · Armenian only"
+    assert page.speech.line.text() == "Chepr 2 Armenian · Local · Armenian only"
     assert page.speech.note.isHidden() or "isn't reliable" not in page.speech.note.text()
 
 
@@ -330,7 +331,7 @@ def test_live_free_armenian_runs_the_model_by_itself_once_it_is_here(live_build,
     app.downloads = HyDownloads(hy="ready")
     page.speech.refresh()
     assert page.speech.combo.currentData() == ""                              # Automatic picks it
-    assert page.speech.line.text() == "NVIDIA FastConformer Armenian · Local · for Armenian"
+    assert page.speech.line.text() == "Chepr 2 Armenian · Local · for Armenian"
     assert page.speech.note.isHidden()                                        # the model that reads it: nothing to warn about
 
 
@@ -353,11 +354,11 @@ def test_smart_a_pick_asks_then_downloads_and_cancel_puts_the_same_as_dictation_
     combo = page.speech_combo
     _click_row(combo, HY)
     assert asked.calls == [("Download the Armenian model?",
-                            "NVIDIA FastConformer Armenian · 105 MB. Free, works offline. "
+                            "Chepr 2 Armenian · 105 MB. Free, works offline. "
                             "Smart Actions will use it for Armenian.", "Download", "Not now")]
     assert app.downloads.started == [HY]
     assert app.cfg["smart_actions_speech_model"] == HY
-    assert page.speech_line.text() == "NVIDIA FastConformer Armenian · downloading 42%"
+    assert page.speech_line.text() == "Chepr 2 Armenian · downloading 42%"
     assert not page.speech_cancel.isHidden()
     page.speech_cancel.click()
     assert app.downloads.cancelled == [HY]
@@ -373,7 +374,7 @@ def test_smart_when_it_is_here_it_is_picked_at_once_and_says_armenian_only(page_
     page = page_for(app)
     _click_row(page.speech_combo, HY)
     assert not asked.calls and app.cfg["smart_actions_speech_model"] == HY
-    assert page.speech_line.text() == "NVIDIA FastConformer Armenian · Local · Armenian only"
+    assert page.speech_line.text() == "Chepr 2 Armenian · Local · Armenian only"
 
 
 # ═════════════════════════════ Audio to text ═════════════════════════════
@@ -401,11 +402,11 @@ def test_audio_a_pick_asks_then_starts_the_download_and_not_now_changes_nothing(
     asked.answer = True
     page.model_combo.setCurrentIndex(page.model_combo.findData(HY))
     assert asked.calls[-1] == ("Download the Armenian model?",
-                               "NVIDIA FastConformer Armenian · 105 MB. Free, works offline. "
+                               "Chepr 2 Armenian · 105 MB. Free, works offline. "
                                "Audio to text will use it for Armenian.", "Download", "Not now")
     assert app.downloads.started == [HY]
     assert app.cfg["file_model"] == HY
-    assert page.model_line.text() == "NVIDIA FastConformer Armenian · downloading 42%"
+    assert page.model_line.text() == "Chepr 2 Armenian · downloading 42%"
     assert not page.model_cancel.isHidden()
     page.model_cancel.click()
     assert app.downloads.cancelled == [HY] and app.cfg["file_model"] == "auto"
@@ -418,7 +419,7 @@ def test_audio_the_model_line_says_armenian_only_once_it_is_picked(audio_build, 
     app.downloads = HyDownloads(hy="ready")
     page.on_open()
     assert page.model_combo.currentData() == HY
-    assert page.model_line.text() == "NVIDIA FastConformer Armenian · Local · Armenian only"
+    assert page.model_line.text() == "Chepr 2 Armenian · Local · Armenian only"
 
 
 def test_audio_an_armenian_file_under_automatic_goes_to_gusan_cloud_for_pro(audio_build, hy_listed):
@@ -449,7 +450,7 @@ def test_audio_without_the_cloud_the_armenian_model_reads_it_when_it_is_here(aud
     page, app = audio_build("free", file_language="hy")
     app.downloads = HyDownloads(hy="ready")
     page.on_open()
-    assert page.model_line.text() == "NVIDIA FastConformer Armenian · Local"
+    assert page.model_line.text() == "Chepr 2 Armenian · Local"
     assert page.model_row.hint_label.isHidden()
     assert page.rail_foot.text() == "Private: stays on this computer."
 
@@ -547,7 +548,7 @@ def test_settings_the_speech_list_offers_it_and_downloads_it(env, hy_listed):
     assert i >= 0 and card.combo.itemData(i, MARK_ROLE) == MARK_DOWNLOAD
     env.answers.append("go")
     _pick(card, HY)
-    assert env.asked[-1]["title"] == "Download NVIDIA FastConformer Armenian?"
+    assert env.asked[-1]["title"] == "Download Chepr 2 Armenian?"
     assert app.downloads.started == [HY]
     hy_listed["ready"] = True
     app.downloads.finish(HY, "ready")                                          # done: it is used

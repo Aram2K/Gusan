@@ -102,10 +102,10 @@ DEFAULT_ARTIFACT_TOKENS = (
 
 # Deliberately conservative. "like" is excluded: it is a real verb and
 # preposition, and no regex can tell "I like it" from "it was, like, big".
-DEFAULT_FILLERS = (
-    "um", "uh", "erm", "uhm", "umm", "uhh", "hmm", "mmm", "mhm",
-    "you know", "i mean", "kind of", "sort of",
-)
+DEFAULT_FILLERS = ("um", "uh", "erm", "uhm", "umm", "uhh", "hmm", "mmm", "mhm")
+# Fillers only when they stand on their own between commas ("it was, you know, fine"). Anywhere else they are words:
+# up to 2.1.12 "What kind of car is it?" was pasted as "What car is it?" and "Do you know the answer?" as "Do the answer?".
+COMMA_FILLERS = ("you know", "i mean", "kind of", "sort of")
 
 _SENTENCE_SPLIT = re.compile(r"([.!?…]+[ \t]*|\n+)")
 # Apostrophes are dropped outright, not turned into a space: "I'll" must fold to
@@ -221,6 +221,13 @@ def _filler_regex(fillers):
             sorted(fillers, key=len, reverse=True)]
     return re.compile(r"(?<!\w)(?:%s)(?!\w)[,]?" % "|".join(alts),
                       re.IGNORECASE | re.UNICODE)
+
+
+@functools.lru_cache(maxsize=8)
+def _comma_filler_regex(fillers):
+    alts = "|".join(r"\s+".join(re.escape(w) for w in f.split()) for f in fillers)
+    # ", you know, really" -> ", really" and "You know, it works." -> "It works."
+    return re.compile(r"(?P<before>,\s*|(?P<start>(?:^|(?<=[.!?…\n]))\s*))(?:%s),\s*(?P<next>\w)" % alts, re.IGNORECASE | re.UNICODE)
 
 
 def _split_utterances(text):
@@ -366,6 +373,9 @@ def _apply_replacements(text, pairs):
 
 def _remove_fillers(text):
     text = _filler_regex(DEFAULT_FILLERS).sub("", text)
+    text = _comma_filler_regex(COMMA_FILLERS).sub(lambda m: m.group("before") + (m.group("next").upper() if m.group("start") is not None
+                                                  else m.group("next")), text)
+    text = re.sub(r",\s*(?:%s)(?=\s*(?:[.!?…]|$))" % "|".join(f.replace(" ", r"\s+") for f in COMMA_FILLERS), "", text, flags=re.IGNORECASE)
     text = re.sub(r"(?<=[,.!?;:])\s*,", "", text)
     text = re.sub(r"^\s*[,]\s*", "", text)
     return text
@@ -383,6 +393,20 @@ def clean(text, *, options=None):
     """Run the full pass. Returns cleaned text (possibly "")."""
     result, _ = clean_with_report(text, options=options)
     return result
+
+
+def drop_noises(text):
+    """"um", "uh", "hmm" - never "I mean" or "you know"."""
+    out = _filler_regex(DEFAULT_FILLERS).sub("", text or "")
+    return _final_tidy(re.sub(r"^\s*,\s*", "", re.sub(r"(?<=[,.!?;:])\s*,", "", out)), True)
+
+
+def drop_fillers(text, *, options=None):
+    """Only the filler words, line breaks kept: what is left to do once a dictation is finished (smart_dictation needs
+    "to Mark, I mean Martha" with its "I mean")."""
+    if text and (options or CleanupOptions()).remove_fillers:
+        return _final_tidy(_remove_fillers(text), True) or text
+    return text
 
 
 def clean_with_report(text, *, options=None):

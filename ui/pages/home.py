@@ -75,6 +75,7 @@ from PySide6.QtWidgets import (QAbstractButton, QGraphicsDropShadowEffect, QGrid
 import hotkeys
 import meeting_titles
 import rich_text
+import speech_langs
 from ui import theme
 from ui.components import Button, Card, Chip, IconButton, Keycaps, PageHeader, ProTag, clipboard, icons, label
 from ui.components.controls import keycap_labels
@@ -89,10 +90,7 @@ SEARCH_LIMIT = 40       # with a search
 POLL_MS = 3000
 TICK_MS = 30_000                # "in 25 min" on Coming up stays true to within half a minute (Meetings ticks as often)
 
-LANG_NAMES = {
-    "auto": "Detect language", "multi": "Mixed languages", "en": "English", "ar": "Arabic",
-    "hy": "Armenian", "fr": "French", "de": "German", "ru": "Russian", "es": "Spanish",
-}
+LANG_NAMES = dict(speech_langs.picker_languages(("auto", "Detect language"), ("multi", "Mixed languages")))
 
 ACTION_LABELS = {
     "write_email": "Email", "make_todo_list": "To-do list", "translate": "Translate",

@@ -1,0 +1,546 @@
+{
+"fix": [
+[
+"You can reach me at john dot smith at gmail dot com.",
+"You can reach me at john.smith@gmail.com."
+],
+[
+"Send the invoice to billing underscore team at acme dot co dot uk.",
+"Send the invoice to billing_team@acme.co.uk."
+],
+[
+"Check out example dot org slash pricing before the call.",
+"Check out example.org/pricing before the call."
+],
+[
+"Email Katherine at k a t h r y n at yahoo dot com.",
+"Email Katherine at kathryn@yahoo.com."
+],
+[
+"The repo is at github dot com slash open dash tools slash parser.",
+"The repo is at github.com/open-tools/parser."
+],
+[
+"Forward it to r underscore patel at university dot edu, please.",
+"Forward it to r_patel@university.edu, please."
+],
+[
+"His handle is night underscore owl underscore 77 at hey dot com.",
+"His handle is night_owl_77@hey.com."
+],
+[
+"Type en dot wikipedia dot org slash wiki slash Ada underscore Lovelace.",
+"Type en.wikipedia.org/wiki/Ada_Lovelace."
+],
+[
+"Download it from files dot example dot com slash reports slash Q3 dot pdf.",
+"Download it from files.example.com/reports/Q3.pdf."
+],
+[
+"Open the file user underscore settings dot json and check line twelve.",
+"Open the file user_settings.json and check line twelve."
+],
+[
+"Run npm install dash dash save dev before you start.",
+"Run npm install --save dev before you start."
+],
+[
+"The config lives in slash etc slash nginx slash nginx dot conf.",
+"The config lives in /etc/nginx/nginx.conf."
+],
+[
+"We're shipping version two dot four dot one on Friday.",
+"We're shipping version 2.4.1 on Friday."
+],
+[
+"Set the variable max underscore retries to five.",
+"Set the variable max_retries to five."
+],
+[
+"Create a branch called feature slash login dash page.",
+"Create a branch called feature/login-page."
+],
+[
+"Try running python dash dash version on your machine.",
+"Try running python --version on your machine."
+],
+[
+"The docs are at example dot com slash api slash v two.",
+"The docs are at example.com/api/v2."
+],
+[
+"Please send the invoice to Jon, J O N, by Friday.",
+"Please send the invoice to Jon by Friday."
+],
+[
+"My new neighbor is called Siobhan, S-I-O-B-H-A-N, and she's lovely.",
+"My new neighbor is called Siobhan and she's lovely."
+],
+[
+"Ask for Katherine, K A T H R Y N, at the front desk.",
+"Ask for Kathryn at the front desk."
+],
+[
+"The meeting with Mr. Gusan, G-U-S-A-N, moved to three.",
+"The meeting with Mr. Gusan moved to three."
+],
+[
+"Book a table under Nguyen, N G U Y E N, for six people.",
+"Book a table under Nguyen for six people."
+],
+[
+"We're flying into Ljubljana, L-J-U-B-L-J-A-N-A, on the ninth.",
+"We're flying into Ljubljana on the ninth."
+],
+[
+"The patient was prescribed metformin, M E T F O R M I N, twice daily.",
+"The patient was prescribed metformin twice daily."
+],
+[
+"Forward this to Alison, spelled A L Y S O N, when you can.",
+"Forward this to Alyson when you can."
+],
+[
+"Her last name is Smythe. S M Y T H E. Please update the record.",
+"Her last name is Smythe. Please update the record."
+],
+[
+"Can you invite Priya Raghunathan, R A G H U N A T H A N, to the call?",
+"Can you invite Priya Raghunathan to the call?"
+],
+[
+"I parked on Gloucester, G-L-O-U-C-E-S-T-E-R, Street near the bakery.",
+"I parked on Gloucester Street near the bakery."
+],
+[
+"Tell Megan, M E A G H A N, that the samples arrived.",
+"Tell Meaghan that the samples arrived."
+],
+[
+"The dog's name is Bowie, B O W I E, and he hates thunder.",
+"The dog's name is Bowie and he hates thunder."
+],
+[
+"The startup is called Lyft with a Y, L Y F T, not the elevator.",
+"The startup is called Lyft with a Y, not the elevator."
+],
+[
+"Check the file from Jeffrey, G E O F F R E Y, before lunch.",
+"Check the file from Geoffrey before lunch."
+],
+[
+"We adopted a cat named Miso. M-I-S-O. She's three.",
+"We adopted a cat named Miso. She's three."
+],
+[
+"Email Claire, C L A R E, and Mark, M A R C, about the budget.",
+"Email Clare and Marc about the budget."
+],
+[
+"The word of the day is ephemeral, E P H E M E R A L.",
+"The word of the day is ephemeral."
+],
+[
+"Did Aoife, A-O-I-F-E, ever reply about the lease?",
+"Did Aoife ever reply about the lease?"
+],
+[
+"The reservation is for Brian with a Y, B R Y A N, tonight.",
+"The reservation is for Bryan with a Y, tonight."
+],
+[
+"Dr. Zhao, Z-H-A-O, will see you at ten fifteen.",
+"Dr. Zhao will see you at ten fifteen."
+],
+[
+"Thanks again for everything, Isabelle. I S O B E L. Talk soon.",
+"Thanks again for everything, Isobel. Talk soon."
+],
+[
+"Let's meet on Tuesday, no, Wednesday at the usual place.",
+"Let's meet on Wednesday at the usual place."
+],
+[
+"The invoice comes to $450, sorry, $540, due at the end of the month.",
+"The invoice comes to $540, due at the end of the month."
+],
+[
+"The call is at 3:00, actually 3:30, so don't rush.",
+"The call is at 3:30, so don't rush."
+],
+[
+"The budget is 20,000, or rather 25,000, including travel.",
+"The budget is 25,000, including travel."
+],
+[
+"She works in marketing, sorry, in sales, on the third floor.",
+"She works in sales, on the third floor."
+],
+[
+"Book a table for four, no, six people at seven o'clock.",
+"Book a table for six people at seven o'clock."
+],
+[
+"The meeting is in room 204, I mean 402, on Monday.",
+"The meeting is in room 402, on Monday."
+],
+[
+"My number is 555-0182, sorry, 0128. Call anytime.",
+"My number is 555-0128. Call anytime."
+],
+[
+"The blue one, no, the green one, is the one I want to return.",
+"The green one, is the one I want to return."
+],
+[
+"Hi Sam, new line, I'll be there at noon.",
+"Hi Sam,\nI'll be there at noon."
+],
+[
+"Thanks for the update. New paragraph. Let's talk about the budget next.",
+"Thanks for the update.\n\nLet's talk about the budget next."
+],
+[
+"She said open quote we're not ready close quote and left the room.",
+"She said \"we're not ready\" and left the room."
+],
+[
+"Bring your laptop open parenthesis and the charger close parenthesis to the meeting.",
+"Bring your laptop (and the charger) to the meeting."
+],
+[
+"Dear Ms. Patel, new paragraph, thank you for your application.",
+"Dear Ms. Patel,\n\nThank you for your application."
+],
+[
+"The file is called open quote final draft close quote.",
+"The file is called \"final draft\"."
+],
+[
+"The deadline is Friday open parenthesis not Thursday close parenthesis.",
+"The deadline is Friday (not Thursday)."
+],
+[
+"Please review section four open parenthesis pages ten to twelve close parenthesis before tomorrow.",
+"Please review section four (pages ten to twelve) before tomorrow."
+],
+[
+"My grandma always called it open quote the good china close quote.",
+"My grandma always called it \"the good china\"."
+],
+[
+"Step one, unplug the router. New line. Step two, wait thirty seconds.",
+"Step one, unplug the router.\nStep two, wait thirty seconds."
+],
+[
+"The sign said open quote closed for lunch close quote, new line, so we left.",
+"The sign said \"closed for lunch\",\nSo we left."
+],
+[
+"Our office is moving in June. New paragraph. New paragraph is what I said, sorry.",
+"Our office is moving in June.\n\nNew paragraph is what I said, sorry."
+],
+[
+"Call Maria open parenthesis she's on extension 204 close parenthesis, new line, then email Josh.",
+"Call Maria (she's on extension 204),\nThen email Josh."
+],
+[
+"Schedule follow-up with Dr. Nguyen, spelled N G U Y E N, in two weeks.",
+"Schedule follow-up with Dr. Nguyen in two weeks."
+],
+[
+"Send the invoice to billing at northfield dot com.",
+"Send the invoice to billing@northfield.com."
+],
+[
+"Envoie le devis à jean point dupont arobase orange point fr.",
+"Envoie le devis à jean.dupont@orange.fr."
+],
+[
+"Le site est exemple point org slash aide slash contact.",
+"Le site est exemple.org/aide/contact."
+],
+[
+"Mon identifiant est p underscore leroy arobase free point fr.",
+"Mon identifiant est p_leroy@free.fr."
+],
+[
+"La réservation est au nom de Kowalski, K, O, W, A, L, S, K, I.",
+"La réservation est au nom de Kowalski."
+],
+[
+"Bonjour Claire, à la ligne. Merci pour ton message.",
+"Bonjour Claire,\nMerci pour ton message."
+],
+[
+"Voici la liste. À la ligne. Du pain. À la ligne. Des œufs.",
+"Voici la liste.\nDu pain.\nDes œufs."
+],
+[
+"Je reste disponible pour en discuter. À la ligne. Cordialement, à la ligne, Paul.",
+"Je reste disponible pour en discuter.\nCordialement,\nPaul."
+],
+[
+"Mi correo es laura punto gómez arroba gmail punto com.",
+"Mi correo es laura.gómez@gmail.com."
+]
+],
+"keep": [
+"The painter added a single red dot near the corner of the canvas.",
+"Her house is just a tiny dot on the horizon from here.",
+"We need to connect every dot before we accuse anyone of fraud.",
+"My polka dot dress shrank in the wash again.",
+"The team arrived on the dot, which surprised everyone.",
+"Let's meet at the library after your shift ends.",
+"He was at a loss for words when they announced his name.",
+"The kids are at it again in the backyard.",
+"I'm not very good at remembering birthdays.",
+"At this rate, we'll finish painting the fence by Sunday.",
+"That's a fair point, but I still disagree with the conclusion.",
+"There's no point in waiting if the store is already closed.",
+"She was on the point of leaving when the phone rang.",
+"Please don't point at strangers on the bus.",
+"The turning point in the match came just before halftime.",
+"The company plans to slash prices before the holidays.",
+"Vandals tried to slash the tires on two delivery vans.",
+"Farmers in the valley still use slash and burn methods.",
+"The knight had a long slash across his leather shield.",
+"We made a mad dash for the last train home.",
+"Add a dash of salt and let the soup simmer.",
+"He won the hundred meter dash by a fraction of a second.",
+"The dashboard light came on as we tried to dash to the airport.",
+"These results underscore the need for better training.",
+"I can't underscore enough how important sleep is for recovery.",
+"The recent outages underscore our dependence on a single supplier.",
+"The doctor said my colon looks perfectly healthy.",
+"Screening for colon cancer usually starts in middle age.",
+"The colon absorbs water from whatever the small intestine leaves behind.",
+"The Victorian period produced some remarkably long novels.",
+"You have a two week grace period to return the equipment.",
+"The home team scored twice in the final period.",
+"Our trial period ends on Friday, so decide soon.",
+"She asked the contractor for a quote on the new roof.",
+"My favorite quote comes from my grandmother.",
+"Can I quote you on that in tomorrow's article?",
+"The insurance quote was much higher than we expected.",
+"That raise pushed us into a higher tax bracket.",
+"The shelf fell because one bracket was loose.",
+"My bracket was ruined after the first round of the tournament.",
+"Runners in my age bracket start at nine.",
+"I actually meant what I said at dinner.",
+"The cat tried to scratch that new sofa twice today.",
+"The chef told us to start a new line of desserts this spring.",
+"During that period, he refused to delete a single old photo.",
+"No, I haven't seen the final version of the budget yet.",
+"She said no to the job offer because the commute was too long.",
+"There is no parking behind the building on weekends.",
+"I'm sorry for your loss, and I'm here if you need anything.",
+"Sorry I missed your call earlier, I was picking up the kids.",
+"You never have to say sorry for asking a question.",
+"I actually enjoyed the movie more than I expected to.",
+"Did he actually sign the lease, or is he still thinking about it?",
+"The repair was actually cheaper than the estimate.",
+"You know what I mean when I talk about that awkward silence.",
+"I mean no disrespect, but the numbers don't support that plan.",
+"Please wait for the green light before crossing.",
+"I can't wait to see the photos from your trip.",
+"Wait until the glue dries before you move the chair.",
+"The wait at the clinic was nearly two hours.",
+"I would rather take the train than drive in this snow.",
+"It's rather chilly in here, don't you think?",
+"We chose to repair the roof rather than replace it.",
+"Could you say that again? The connection dropped for a second.",
+"Once again, thank you all for coming out tonight.",
+"I've told him again and again to lock the back gate.",
+"Never again will I assemble furniture without reading the instructions.",
+"I think that that rule should have been changed years ago.",
+"He had had enough of the noise by midnight.",
+"It was a very, very long week for everyone on the team.",
+"Knock knock jokes are still my nephew's favorite thing in the world.",
+"Bye bye, sweetheart, Grandma will see you on Sunday.",
+"The soup is hot, hot, hot, so give it a minute.",
+"Yes, yes, I heard you the first time.",
+"We walked and walked until our feet hurt.",
+"My favorite part of the song goes na na na at the end.",
+"What it is is a simple misunderstanding between two departments.",
+"The problem I had had nothing to do with the software.",
+"That is so so sweet of you to remember my birthday.",
+"Come on, come on, the bus is about to leave!",
+"Actually, that's the best idea I've heard all day.",
+"Sorry, but we're fully booked until the end of March.",
+"Wait, are you telling me the concert was last night?",
+"I never said she took the money, I said someone did.",
+"We're launching a new line of kitchen tools this spring.",
+"There is a new line forming outside the bakery already.",
+"The railway company opened a new line between the two cities.",
+"She added a new line to her poem and read it aloud.",
+"The opening paragraph needs a stronger hook.",
+"Can you shorten the last paragraph before we send it?",
+"Each paragraph in his essay seems to repeat the same idea.",
+"Only a small percent of users ever open the settings menu.",
+"What percent of the budget did we set aside for travel?",
+"The word percent comes from a Latin phrase meaning by the hundred.",
+"The meeting ran over, so I missed my train.",
+"Could you come over after dinner and help me move the couch?",
+"It's over between them, or at least that's what he said.",
+"Please look over the contract before you sign it.",
+"Having a garage is a big plus in this neighborhood.",
+"The free parking was a plus, but the food was disappointing.",
+"Plus, the hotel is only a short walk from the station.",
+"In her view, hard work equals respect.",
+"Silence rarely equals agreement in this office.",
+"Nobody equals her when it comes to negotiating.",
+"He is one of those people who never checks his email.",
+"I have asked him a hundred times to close the gate.",
+"These are difficult times for small businesses.",
+"The New York Times ran a long feature on urban gardening.",
+"She times her runs with an old stopwatch.",
+"We should A B test the signup button before the redesign ships.",
+"The doctor suggested I take vitamin B with breakfast.",
+"If the venue cancels, we'll need a plan B.",
+"My cousin moved to the U S when she was a teenager.",
+"J. K. Rowling is shelved next to the other fantasy authors.",
+"Please put your initials at the bottom of each page.",
+"He got a B on the chemistry midterm and was thrilled.",
+"She went from a C to an A in one semester.",
+"The letter Q is worth a lot in that board game.",
+"Our HR team will send the PTO policy on Friday.",
+"The CEO wants the Q and A session kept short.",
+"He scratched that itch until his arm turned red.",
+"I mean what I said about taking the job.",
+"The teacher asked us to put a period at the end of every sentence.",
+"The Jurassic period is my son's favorite thing to talk about.",
+"A coma is serious, but a comma is just punctuation.",
+"My colon has been bothering me since the trip.",
+"Don't quote me on this, but I think the store is closing.",
+"The notice period ends on Friday, March 14, unless either party requests an extension.",
+"Please schedule the MRI for Tuesday or Thursday, whichever the patient prefers.",
+"The patient reports that her last period began 12 days ago.",
+"Our office is closed Saturday, Sunday, and Monday for the holiday weekend.",
+"The colon biopsy results should be back from pathology within five business days.",
+"We need to delete the duplicate vendor records before the Q3 audit.",
+"The CFO asked us to draw a line under last year's losses.",
+"Take 5 mg at 8 a.m. or 8 p.m., but not both.",
+"Section 4.2 covers the grace period for late payments under the NDA.",
+"She was actually present at the 3:30 p.m. meeting, according to the minutes.",
+"The surgeon will scratch that appointment only if the INR exceeds 1.5.",
+"Our new line of orthopedic braces launches in Q2.",
+"The court may quote the deposition in its ruling on Monday.",
+"Apply a clean dressing and dash to radiology only if symptoms worsen.",
+"I mean to raise the indemnity clause with opposing counsel on Wednesday.",
+"The comma in clause 7 changes the meaning of the entire warranty.",
+"We can offer net 30 or net 45 terms to qualified distributors.",
+"Sorry is not an admission of liability under this state's statute.",
+"The board meets on the first Tuesday and third Thursday of each month.",
+"The ECG showed no acute changes, or at least none since January.",
+"Revenue rose three points, from 12% to 15%, over the same period.",
+"The witness was asked to correct the record before the hearing adjourned.",
+"Full stop orders on the NYSE can be triggered during volatile sessions.",
+"The question mark over the merger remains until the FTC completes its review.",
+"Patients should not wait until Monday to report chest pain or shortness of breath.",
+"The estate includes two parcels, or lots, as described in Exhibit B.",
+"Instead of ibuprofen, the patient takes acetaminophen for her knee pain.",
+"The invoice total is $4,250, or $4,500 including expedited shipping.",
+"We rather expect the SEC to respond by late April.",
+"The new paragraph in the lease addresses subletting and pet deposits.",
+"Dr. Patel is on call Monday, Wednesday, and Friday this week.",
+"The plaintiff may strike that motion or amend it before June 30.",
+"Never mind the forecast; the audited figures are what the lender needs.",
+"The CT scan was ordered for the abdomen, not the chest.",
+"Our SLA guarantees 99.9% uptime, excluding any scheduled maintenance period.",
+"The nurse will change that IV bag at 6 p.m. and again at midnight.",
+"Either the CEO or the COO must sign contracts over $50,000.",
+"The patient denies nausea, vomiting, or dizziness, but reports mild fatigue.",
+"The hyphen and slash in the part number must match the FDA filing exactly.",
+"Delivery is due Thursday, or Friday if customs holds the shipment.",
+"On second thought, the committee's original recommendation was sound.",
+"Il n'a pas voulu aborder ce point pendant la réunion.",
+"Sur ce point, je suis entièrement d'accord avec toi.",
+"Nous ferons le point sur le budget jeudi matin.",
+"Mon point de vue n'a pas changé depuis l'an dernier.",
+"Le boulanger du rond-point ferme plus tôt le mercredi.",
+"À quel point est-ce urgent pour la SNCF ?",
+"J'étais sur le point de partir quand le téléphone a sonné.",
+"Elle met toujours un point d'honneur à répondre à tout le monde.",
+"Il manque un point à notre équipe pour se qualifier.",
+"Ce plat est cuit à point, exactement comme tu l'aimes.",
+"Il a répondu non sans même lire la proposition.",
+"Que tu viennes ou non, le dîner aura lieu samedi.",
+"Non seulement il est arrivé en retard, mais il a oublié le dossier.",
+"Le traité de non-prolifération sera au programme de l'examen.",
+"Je ne dis pas non à une deuxième tasse de café.",
+"Elle m'a demandé pardon pour ce qu'elle avait dit mardi.",
+"Le pardon est parfois plus difficile à donner qu'à recevoir.",
+"Pardon de vous déranger, auriez-vous l'heure, s'il vous plaît ?",
+"Chaque été, ils assistent à un pardon en Bretagne.",
+"Vous trouverez la suite de l'explication à la ligne douze du tableau.",
+"La pêche à la ligne reste son passe-temps favori.",
+"Les élèves doivent aller à la ligne après chaque réponse.",
+"Tu as oublié d'aller à la ligne avant la signature.",
+"Nous préférons voyager en train plutôt qu'en avion.",
+"La soirée était plutôt réussie, malgré la pluie.",
+"Appelle-moi plutôt que de m'envoyer un long message.",
+"C'est plutôt lundi ou mardi qui t'arrange ?",
+"Le mot arobase désigne le symbole présent dans les adresses électroniques.",
+"Sur ce vieux clavier, la touche arobase ne fonctionne plus.",
+"Mon grand-père ne savait pas comment taper une arobase.",
+"La boutique est ouverte du lundi au samedi, sauf les jours fériés.",
+"Il reste trois jours avant la clôture des inscriptions à l'URSSAF.",
+"Le marché a lieu le mardi et le vendredi.",
+"Un jour sur deux, c'est moi qui récupère les enfants.",
+"De nos jours, presque tout le monde possède un téléphone portable.",
+"La RATP annonce des perturbations lundi, mardi et peut-être mercredi.",
+"Son CDD se termine vendredi, mais un CDI est envisagé.",
+"La TVA sur ce produit n'est pas la même en Belgique.",
+"Le PDG de la PME a rencontré des représentants de l'ONU.",
+"Nous nous retrouverons devant la gare à dix-huit heures.",
+"Nous nous sommes trompés de salle pour la conférence.",
+"Vous vous souvenez sûrement de notre ancienne voisine.",
+"Est-ce que vous vous êtes inscrits au stage de dimanche ?",
+"C'est très, très important de garder ce reçu.",
+"Il faut que nous nous mettions d'accord sur ce dernier point.",
+"No, el informe todavía no está listo, pero lo tendrás el viernes.",
+"Desde mi punto de vista, la reunión del martes fue bastante productiva.",
+"El autobús sale a las ocho en punto, así que no llegues tarde.",
+"La coma se usa para separar los elementos de una enumeración.",
+"El paciente entró en coma el lunes y despertó tres días después.",
+"Abrieron una nueva línea de metro que conecta el aeropuerto con el centro.",
+"Perdón es la palabra que más le cuesta pronunciar a mi hermano.",
+"La ONU publicará el informe sobre el clima el próximo jueves.",
+"Borra esa idea de tu cabeza, nadie está enfadado contigo.",
+"Mi número favorito es el siete, no el trece.",
+"Der wichtigste Punkt auf der Tagesordnung ist das Budget für nächstes Jahr.",
+"Nein, ich habe den Vertrag am Mittwoch noch nicht unterschrieben.",
+"Bitte komm Punkt neun Uhr, der Zug wartet nicht.",
+"Er hat einfach Nein gesagt und ist gegangen.",
+"In der neuen Zeile der Tabelle stehen die Zahlen vom Dienstag.",
+"Das Komma vor dem Nebensatz wird oft vergessen.",
+"Sorry ist schnell gesagt, aber ich erwarte eine richtige Entschuldigung.",
+"Die EU und die NATO treffen sich am Freitag in Brüssel.",
+"Ich meine, was ich sage, auch wenn es dir nicht gefällt.",
+"Kannst du den Absatz im Mietvertrag noch einmal lesen?",
+"Streich die Wand lieber weiß, nicht gelb.",
+"Il punto è che non abbiamo abbastanza tempo per finire entro venerdì.",
+"No, grazie, il caffè lo prendo più tardi.",
+"Ci vediamo alle cinque in punto davanti alla stazione.",
+"Ha messo un punto alla loro storia dopo sette anni.",
+"Dopo la laurea è andato a capo di un piccolo gruppo di ricerca.",
+"La virgola nel prezzo era sbagliata, quindi abbiamo pagato il doppio.",
+"Scusa se ti disturbo di domenica, ma è urgente.",
+"Cancella pure l'appuntamento di giovedì, il dentista è malato.",
+"L'IVA al ventidue per cento è già inclusa nel totale.",
+"Sorry è una delle poche parole inglesi che mia nonna conosce.",
+"Anzi tutto, vorrei ringraziare chi ha organizzato questa serata.",
+"С моей точки зрения, этот план никуда не годится.",
+"Нет, в среду я не смогу, у меня экзамен.",
+"В конце предложения ставится точка, а не запятая.",
+"Он извинился только в пятницу, хотя обещал ещё в понедельник.",
+"Новая строка в бюджете предусматривает расходы на ремонт школы.",
+"Точнее всего эти часы идут зимой.",
+"Удали, пожалуйста, старые фотографии с телефона, когда будет время.",
+"МГУ объявит результаты приёма в следующий вторник.",
+"Я хотел сказать тебе это ещё вчера, но не решился.",
+"Вернее друга, чем наш пёс, у меня никогда не было.",
+"Мы встречаемся у метро ровно в семь, двадцать минут я ждать не буду."
+]
+}

@@ -105,13 +105,25 @@ CLOUD_SMART_MODEL = CLOUD_LIVE_MODEL        # Smart Actions (smart-action SMART_
 
 DEFAULT_SPEECH_MODEL = "base"               # main.DEFAULT["whisper_model"]
 
-# The Armenian speech model that runs on this computer (speech_hy.py): NVIDIA's FastConformer,
-# converted for sherpa-onnx. NOT in MODEL_INFO on purpose: every card and picker that walks
+# The Armenian speech model that runs on this computer (speech_hy.py): Chepr 2, a FastConformer
+# converted for sherpa-onnx (HY_OLD_INFO: NVIDIA's own, which Gusan installed until 2.1.12 and still
+# uses where only that one is on disk - hy_info() says which). NOT in MODEL_INFO on purpose: every card and picker that walks
 # MODEL_INFO lists Whisper models only, and this one is listed by speech_hy.listed() once it is
 # on disk or has somewhere to be downloaded from. info() and the label helpers know its names.
 HY_MODEL_ID = "hy-fastconformer"
-HY_INFO = ModelInfo(HY_MODEL_ID, SPEECH, "Armenian", "NVIDIA FastConformer Armenian", "105 MB", 105, 2,
+HY_INFO = ModelInfo(HY_MODEL_ID, SPEECH, "Armenian", "Chepr 2 Armenian", "105 MB", 105, 2,
                     speed=4, accuracy=5, speed_rank=3)
+HY_OLD_INFO = ModelInfo(HY_MODEL_ID, SPEECH, "Armenian", "NVIDIA FastConformer Armenian", "105 MB", 105, 2,
+                        speed=4, accuracy=5, speed_rank=3)
+
+
+def hy_info() -> ModelInfo:
+    """The Armenian model's names, of the edition on this computer (else of the one offered)."""
+    engine = sys.modules.get("speech_hy")            # (it imports this module)
+    try:
+        return HY_OLD_INFO if engine is not None and engine.old_only() else HY_INFO
+    except Exception:
+        return HY_INFO
 
 
 def is_speech_id(model_id) -> bool:
@@ -125,7 +137,7 @@ def info(model_id) -> Optional[ModelInfo]:
     """The ModelInfo for a speech or local AI id (legacy ids too), else None."""
     mid = LEGACY_LOCAL_AI_IDS.get(model_id, model_id)
     if mid == HY_MODEL_ID:
-        return HY_INFO
+        return hy_info()
     return MODEL_INFO.get(mid) or LOCAL_AI_INFO.get(mid)
 
 

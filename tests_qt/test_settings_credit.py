@@ -1,4 +1,4 @@
-"""Settings › Updates & about: the credit NVIDIA's licence (CC BY 4.0) asks for. It is shown while the
+"""Settings › Updates & about: the credit the model's licence (CC BY 4.0) asks for. It is shown while the
 Armenian speech model is listed anywhere in the app (speech_hy.listed: on this computer, or ready to
 download) and is not there - no row, no words - while the model is hidden."""
 import pytest
@@ -19,20 +19,25 @@ def test_the_credit_is_not_there_while_the_model_is_hidden(env, monkeypatch):
     assert page.row_credit.isHidden()
 
 
-def test_the_credit_names_nvidia_the_licence_and_links_to_the_model(env, monkeypatch):
+@pytest.mark.parametrize("old", [False, True])
+def test_the_credit_names_the_makers_the_licence_and_links_to_the_model(env, monkeypatch, old):
+    """``old``: only NVIDIA's own model, from an earlier Gusan, is on this computer."""
     monkeypatch.setattr(speech_hy, "listed", lambda *a, **k: True)
+    monkeypatch.setattr(speech_hy, "old_only", lambda: old)
     win, _app = env.build("free")
     page = _settings(win, section="updates")
     assert not page.row_credit.isHidden()
     title, hint, button = _credit_texts(page)
     assert title == "Armenian speech model"
     assert "NVIDIA" in hint and "CC BY 4.0" in hint
-    assert "not made or endorsed by NVIDIA" in hint
-    assert button == "NVIDIA FastConformer Armenian"
-    assert page.credit_button.accessibleName() == "Open the page of NVIDIA FastConformer Armenian"
+    assert ("not made or endorsed by NVIDIA" if old else "not endorsed by them") in hint
+    assert old or ("cqwerity" in hint and "davitlive5" in hint)
+    name = "NVIDIA FastConformer Armenian" if old else "Chepr 2 Armenian"
+    assert button == name
+    assert page.credit_button.accessibleName() == "Open the page of " + name
     page.credit_button.click()
     assert env.opened[-1] == speech_hy.credit()["url"]
-    assert env.opened[-1].startswith("https://huggingface.co/nvidia/")
+    assert env.opened[-1].startswith("https://huggingface.co/%s/" % ("nvidia" if old else "cqwerity"))
     for word in ("ONNX", "transducer", "token", "sherpa"):
         assert word.lower() not in (hint + button).lower()
 

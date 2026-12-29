@@ -12,9 +12,17 @@ import functools
 import re
 import sys
 
-# The languages the app offers, in picker order.
+# The languages the app offers, in picker order. Every picker is built from this one table (picker_languages):
+# add a language here and the whole app offers it.
 NAMES = {"en": "English", "ar": "Arabic", "hy": "Armenian", "fr": "French",
-         "de": "German", "ru": "Russian", "es": "Spanish"}
+         "de": "German", "ru": "Russian", "es": "Spanish",
+         "az": "Azerbaijani", "kk": "Kazakh", "ky": "Kyrgyz", "tg": "Tajik", "uz": "Uzbek"}
+
+
+def picker_languages(*first):
+    """(code, name) rows of a language picker: ``first`` (its own rows: ("auto", "Detect automatically"), ...), then
+    every language the app offers."""
+    return list(first) + list(NAMES.items())
 
 # Non-Latin scripts, named for the prompt; the rest are written in Latin letters.
 _SCRIPT = {"hy": "the Armenian alphabet", "ru": "Cyrillic", "ar": "Arabic script",
@@ -22,7 +30,8 @@ _SCRIPT = {"hy": "the Armenian alphabet", "ru": "Cyrillic", "ar": "Arabic script
            "fa": "Arabic script", "ur": "Arabic script", "hi": "Devanagari",
            "ja": "Japanese script (kanji and kana)", "ko": "Hangul", "zh": "Chinese characters",
            "th": "Thai script", "ka": "the Georgian alphabet", "bn": "Bengali script",
-           "ta": "Tamil script", "te": "Telugu script"}
+           "ta": "Tamil script", "te": "Telugu script",
+           "kk": "Cyrillic", "ky": "Cyrillic", "tg": "Cyrillic"}
 
 # One short, natural line per language, in its own script. A mixed primer as
 # Whisper's prompt nudges it to keep each language in its script instead of
@@ -35,6 +44,10 @@ _PRIMER = {
     "de": "Okay, fangen wir an.",
     "es": "Vale, empecemos.",
     "ar": "حسناً، لنبدأ.",
+    "az": "Yaxşı, gəlin başlayaq.",
+    "kk": "Жақсы, бастайық.",
+    "tg": "Хуб, биёед оғоз кунем.",
+    "uz": "Yaxshi, boshlaymiz.",
 }
 
 
@@ -43,7 +56,10 @@ _PRIMER = {
 # with the name people read. The Live Assistant's Automatic speech model moves a call in one
 # of them to Gusan Cloud when that is allowed, and otherwise says so (engine_choice.
 # live_speech_*). Add a code here to cover another language: nothing else changes.
-LOCAL_WHISPER_POOR = {"hy": "Armenian"}
+# Azerbaijani, Kazakh, Tajik, Uzbek: measured with Whisper Base on FLEURS, 2026-12-29: 77, 119, 117 and 106 wrong words
+# in 100 (Gusan Cloud: 4 to 7). Kyrgyz: Whisper does not know it at all.
+LOCAL_WHISPER_POOR = {"hy": "Armenian", "az": "Azerbaijani", "kk": "Kazakh", "ky": "Kyrgyz", "tg": "Tajik",
+                      "uz": "Uzbek"}
 
 
 def local_whisper_poor(language, cfg=None):
@@ -75,6 +91,11 @@ LIVE_MAX_LANGUAGES = 5
 # one uses the pieces' text (Gusan Cloud's own engines: ElevenLabs Scribe first); a dictation set to one streams to
 # OpenAI gpt-live-transcribe on Fast and does not stream on Best accuracy (main.AudioRecorder._live_engine).
 LIVE_POOR = {"hy": "Armenian"}
+# Languages Gusan Cloud reads best from a finished piece: GigaAM Multilingual v2 first, ElevenLabs Scribe v3 behind it
+# (transcribe-proxy's GIGAAM_LANGS, the same six: a test compares the two). A dictation or a Smart Action set to one
+# never streams - the pieces are the better text and are ready as soon (GigaAM answers in about 0.4 s) - and a take
+# where real-time Gladia heard one uses the pieces' text.
+PIECES_BEST = {"hy": "Armenian", "az": "Azerbaijani", "kk": "Kazakh", "ky": "Kyrgyz", "tg": "Tajik", "uz": "Uzbek"}
 
 
 @functools.lru_cache(maxsize=1)
@@ -159,8 +180,8 @@ def _scripts_note(codes):
 def cloud_hint(lang_setting, mix=None):
     """The language instruction appended to a cloud transcription prompt."""
     lang_setting = normalize(lang_setting, default=lang_setting)
-    if lang_setting in WHISPER_NAMES:
-        nm = WHISPER_NAMES[lang_setting]
+    if lang_setting in ALL_NAMES:
+        nm = ALL_NAMES[lang_setting]
         script = _SCRIPT.get(lang_setting)
         how = (f" in {script}, never transliterated into Latin letters" if script else "")
         return (f" The speaker speaks mainly {nm}. Write {nm}{how}. If they use words or "
@@ -247,6 +268,10 @@ WHISPER_NAMES = {
     "tt": "Tatar", "haw": "Hawaiian", "ln": "Lingala", "ha": "Hausa", "ba": "Bashkir",
     "jw": "Javanese", "su": "Sundanese", "yue": "Cantonese",
 }
+# Languages the cloud engines write and Whisper does not know: never a ``language=`` for faster-whisper
+# (whisper_language gives None), always in LOCAL_WHISPER_POOR.
+CLOUD_ONLY_NAMES = {"ky": "Kyrgyz"}
+ALL_NAMES = dict(WHISPER_NAMES, **CLOUD_ONLY_NAMES)
 
 # Other spellings of a code that people, a system locale or a three-letter ISO code write.
 _ALIASES = {
@@ -258,14 +283,15 @@ _ALIASES = {
     "rum": "ro", "swe": "sv", "urd": "ur", "ben": "bn", "tam": "ta", "tel": "te", "vie": "vi",
     "ind": "id", "srp": "sr", "hrv": "hr", "nor": "no", "dan": "da", "fin": "fi", "hun": "hu",
     "nb": "no", "iw": "he", "in": "id", "ji": "yi", "jv": "jw", "fil": "tl", "kaz": "kk",
+    "aze": "az", "azj": "az", "kir": "ky", "tgk": "tg", "uzb": "uz", "uzn": "uz",
 }
-_NAME_TO_CODE = {name.lower(): code for code, name in WHISPER_NAMES.items()}
+_NAME_TO_CODE = {name.lower(): code for code, name in ALL_NAMES.items()}
 _AUTO_WORDS = {"auto", "detect", "auto-detect", "autodetect", "detect automatically", "automatic"}
 _MULTI_WORDS = {"multi", "mixed", "mixed languages", "multilingual"}
 
 
 def normalize(value, default=""):
-    """A language setting as one canonical code: a Whisper code ("hy"), "auto" or "multi";
+    """A language setting as one canonical code: a code of ALL_NAMES ("hy"), "auto" or "multi";
     ``default`` for an empty or unknown value. Case, spaces, regions and three-letter codes
     are all the same language: "HY", " hy-AM ", "hye", "Armenian", "en_US", "zh-Hant" ->
     "hy", "hy", "hy", "hy", "en", "zh"."""
@@ -280,14 +306,14 @@ def normalize(value, default=""):
         return _NAME_TO_CODE[text]
     base = re.split(r"[-_.@\s]", text, maxsplit=1)[0]
     base = _ALIASES.get(base, base)
-    return base if base in WHISPER_NAMES else default
+    return base if base in ALL_NAMES else default
 
 
 def language_name(value):
     """"hy" -> "Armenian" (any language the engines know); an unknown value as written."""
     code = normalize(value)
-    if code in WHISPER_NAMES:
-        return WHISPER_NAMES[code]
+    if code in ALL_NAMES:
+        return ALL_NAMES[code]
     return str(value or "").strip()
 
 
@@ -312,20 +338,23 @@ MISTRAL_LANGS = frozenset({"en", "es", "fr", "de", "it", "nl", "pt", "hi", "ar",
 # language of the table below (they detect it, Armenian included); they are never Whisper.
 FAMILY_GPT, FAMILY_SCRIBE = "gpt", "scribe"
 FAMILY_GLADIA = "gladia"
+FAMILY_GIGAAM = "gigaam"            # Gusan Cloud asks it for Armenian, Azerbaijani, Kazakh, Kyrgyz, Tajik, Uzbek (transcribe-proxy's GIGAAM_LANGS)
 LANGUAGE_SUPPORT = {
     FAMILY_WHISPER: frozenset(WHISPER_NAMES),
-    FAMILY_GEMINI: frozenset(WHISPER_NAMES),
-    FAMILY_GPT: frozenset(WHISPER_NAMES),
-    FAMILY_SCRIBE: frozenset(WHISPER_NAMES),
-    FAMILY_GLADIA: frozenset(WHISPER_NAMES),
+    FAMILY_GEMINI: frozenset(ALL_NAMES),
+    FAMILY_GPT: frozenset(ALL_NAMES),
+    FAMILY_SCRIBE: frozenset(ALL_NAMES),
+    FAMILY_GLADIA: frozenset(ALL_NAMES),
+    FAMILY_GIGAAM: frozenset({"ru", "en", "de", "es", "fr", "it", "nl", "pl", "pt", "ro", "az", "ba", "be", "hy", "ka", "kk", "ky",
+                              "tg", "tk", "tt", "uz"}),
     FAMILY_VOXTRAL: MISTRAL_LANGS,
 }
 FAMILY_NAMES = {FAMILY_WHISPER: "Whisper", FAMILY_GEMINI: "Gemini", FAMILY_VOXTRAL: "Voxtral",
-                FAMILY_GPT: "GPT", FAMILY_SCRIBE: "Scribe", FAMILY_GLADIA: "Gladia"}
+                FAMILY_GPT: "GPT", FAMILY_SCRIBE: "Scribe", FAMILY_GLADIA: "Gladia", FAMILY_GIGAAM: "GigaAM"}
 # The cloud families that cover a language and are known to be good at it: an answer from one of them in
 # another script is code-switching (the speaker used other words), not a model that does not know the
 # language. Voxtral is not here (it does not cover Armenian, its words in another script are an error).
-CAPABLE_FAMILIES = frozenset({FAMILY_GEMINI, FAMILY_GPT, FAMILY_SCRIBE, FAMILY_GLADIA})
+CAPABLE_FAMILIES = frozenset({FAMILY_GEMINI, FAMILY_GPT, FAMILY_SCRIBE, FAMILY_GLADIA, FAMILY_GIGAAM})
 
 
 def family_of_model(model_id):
@@ -345,6 +374,8 @@ def family_of_model(model_id):
         return FAMILY_SCRIBE
     if text.startswith(("solaria", "gladia")):
         return FAMILY_GLADIA
+    if text.startswith("gigaam"):
+        return FAMILY_GIGAAM
     if text.startswith("whisper") or text in ("tiny", "base", "small", "medium", "large",
                                               "large-v2", "large-v3", "large-v3-turbo"):
         return FAMILY_WHISPER
@@ -426,7 +457,7 @@ _RANGES = {
 }
 _SCRIPT_OF_LANGUAGE = {
     "hy": ("armenian",), "ru": ("cyrillic",), "uk": ("cyrillic",), "bg": ("cyrillic",),
-    "be": ("cyrillic",), "mk": ("cyrillic",), "kk": ("cyrillic",), "mn": ("cyrillic",),
+    "be": ("cyrillic",), "mk": ("cyrillic",), "kk": ("cyrillic",), "ky": ("cyrillic",), "mn": ("cyrillic",),
     "tg": ("cyrillic",), "tt": ("cyrillic",), "ba": ("cyrillic",),
     "el": ("greek",), "he": ("hebrew",), "yi": ("hebrew",), "ar": ("arabic",),
     "fa": ("arabic",), "ur": ("arabic",), "ps": ("arabic",), "hi": ("devanagari",),

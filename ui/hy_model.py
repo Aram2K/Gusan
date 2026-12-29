@@ -2,7 +2,7 @@
 
 Every page that lists models that run on this computer - Settings > Speech & AI, Smart Actions'
 "Transcribes with", the Live Assistant's, Audio to text's "Accuracy" - draws the same row
-(engine_choice.hy_row: "NVIDIA FastConformer Armenian", LOCAL, "Armenian only · about 105 MB · free,
+(engine_choice.hy_row: "Chepr 2 Armenian", LOCAL, "Armenian only · about 105 MB · free,
 works offline"), hidden until the model is on this computer or has somewhere to download from, and uses
 the same few things from here:
 
@@ -12,7 +12,7 @@ the same few things from here:
     hy_model.connect(app, owner, slot)  call ``slot`` when the model's listing or download changes
     hy_model.confirm_download(parent, who)   the one calm question before 105 MB come down
     hy_model.state(app)                 "hidden" | "missing" | "downloading" | "ready" | "failed"
-    hy_model.progress_line(app)         "NVIDIA FastConformer Armenian · downloading 42%"
+    hy_model.progress_line(app)         "Chepr 2 Armenian · downloading 42%"
     hy_model.can_cancel(app) / cancel(app)   stop a running download (it keeps what it has and resumes)
     hy_model.failure(app)               the plain sentence of a download that stopped, or ""
 
@@ -108,7 +108,7 @@ def percent(app):
 
 
 def progress_line(app):
-    name = hardware.HY_INFO.real
+    name = hardware.hy_info().real
     pct = percent(app)
     return "%s · downloading %d%%" % (name, pct) if pct is not None else "%s · downloading" % name
 

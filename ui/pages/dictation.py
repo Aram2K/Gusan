@@ -2,7 +2,7 @@
 on, your dictations, and the page's own settings rail.
 
 Mockup: v2/canvas/project/Dictation.dc.html (source v2/pages/core.py
-dictation()). The dictation shortcut (Alt+R) always pastes the exact words;
+dictation()). The dictation shortcut (Alt+R) pastes what was said;
 one quiet line under the practice box points to Smart Actions and their own
 shortcut ("For emails, lists and translations press <Alt + S> · Smart
 Actions ›"). Calm Pro: the PRO pill on the "Gusan Cloud speech" row; a Free
@@ -23,6 +23,7 @@ Settings this page writes:
     mix_languages               Languages you mix (only shown for Mixed languages)
     cleanup_enabled             Clean up mistakes
     cleanup_remove_fillers      Remove filler words (on unless the config says False)
+    smart_dictation             Smart dictation (on unless the config says False)
     hotkey_mode                 The shortcut: Press to start and stop | Hold while you talk (2.1.6; it took the place
                                 of "Put my clipboard back": the last result now always stays on the clipboard)
     overlay_theme               Dictation bar look: auto | light | dark
@@ -72,6 +73,7 @@ from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QCheckBox, QComboB
                                QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 import hotkeys
+import speech_langs
 from ui import hy_model, privacy_prompt, theme
 from ui.components import (Button, Card, Divider, IconButton, Keycaps, PageHeader, SettingRow, SettingsRail,
                            Toggle, icons, label, mini_prompt, row_actions)
@@ -91,14 +93,10 @@ _now = H._now                      # previews / tests pin it (dictation._now = .
 LIST_PAGE = 60
 REC_POLL_MS = 250
 
-LANGUAGES = [
-    ("auto", "Detect automatically"), ("multi", "Mixed languages"), ("en", "English"), ("ar", "Arabic"),
-    ("hy", "Armenian"), ("fr", "French"), ("de", "German"), ("ru", "Russian"), ("es", "Spanish"),
-]
+LANGUAGES = speech_langs.picker_languages(("auto", "Detect automatically"), ("multi", "Mixed languages"))
 BAR_LOOKS = [("auto", "Auto"), ("light", "Light"), ("dark", "Dark")]
 # Mixed languages: the ones you switch between (speech_langs.NAMES order).
-MIX_LANGUAGES = [("en", "English"), ("ar", "Arabic"), ("hy", "Armenian"), ("fr", "French"),
-                 ("de", "German"), ("ru", "Russian"), ("es", "Spanish")]
+MIX_LANGUAGES = speech_langs.picker_languages()
 MIX_HINT = "Tick two or more. Each word stays in the language you spoke."
 
 UPSELL_CLOUD = "Fast cloud transcription"
@@ -727,7 +725,7 @@ class DictationPage(QWidget):
         card.layout().addSpacing(26)
         card.add(Divider(card))
         card.layout().addSpacing(14)
-        # One quiet line (D7): Alt+R pastes the exact words; Smart Actions
+        # One quiet line (D7): Alt+R pastes what was said; Smart Actions
         # have their own shortcut.
         smart = QHBoxLayout()
         smart.setSpacing(7)
@@ -881,7 +879,7 @@ class DictationPage(QWidget):
             cb.setFont(theme.font(13))
             cb.toggled.connect(lambda on, c=code: self._on_mix_toggled(c, on))
             self.mix_checks[code] = cb
-            grid.addWidget(cb, i // 3, i % 3)
+            grid.addWidget(cb, i // 2, i % 2)       # two columns: "Azerbaijani" is cut in a third of the rail
         self.row_mix = rail.add_row(SettingRow("Languages you mix", self.mix_box, hint=MIX_HINT, stacked=True))
         self.row_mix.setVisible(str(cfg.get("language") or "auto") == "multi")
 
@@ -905,6 +903,7 @@ class DictationPage(QWidget):
         self.row_cleanup = toggle_row("cleanup_enabled", "Clean up mistakes", "Drops made-up “Thank you.” lines")
         # On unless the config says False (main.DEFAULT, text_cleanup: one default).
         self.row_fillers = toggle_row("cleanup_remove_fillers", "Remove filler words", "um, uh, you know", True)
+        self.row_smart = toggle_row("smart_dictation", "Smart dictation", "“dot com” is .com, “Tuesday, no, Friday” is Friday")
         # The shortcut, like Wispr Flow's: press to start and press again to stop, or hold it while you talk.
         from ui.components.controls import Segmented
         self.hotkey_mode = Segmented(["Press to start", "Hold to talk"],
@@ -1111,7 +1110,6 @@ class DictationPage(QWidget):
     def _sync_mix(self, cfg, lang):
         """The mix checkboxes from cfg (shown only for Mixed languages)."""
         try:
-            import speech_langs
             picked = speech_langs.saved_mix(cfg)
         except Exception:
             picked = []
@@ -1721,7 +1719,7 @@ class DictationPage(QWidget):
             self.highlight(pending)
 
     def on_setting_changed(self, key):
-        if key in ("hotkey", "language", "mix_languages", "cleanup_enabled", "cleanup_remove_fillers",
+        if key in ("hotkey", "language", "mix_languages", "cleanup_enabled", "cleanup_remove_fillers", "smart_dictation",
                    "hotkey_mode", "overlay_theme", "overlay_private", SMART_HOTKEY_KEY, "backend", "whisper_model",
                    "managed_provider", "privacy_mode", "mistral_stt_model", "google_stt_model",
                    "mistral_api_key", "google_api_key"):

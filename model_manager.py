@@ -305,8 +305,10 @@ class ModelOps:
         return local_llm.remove_model(name)     # raises LocalLLMError while busy
 
     def refresh_catalog(self, force=False):
-        """The Armenian model's manifest entry (speech_hy.refresh_catalog): True when it changed."""
-        return bool(speech_hy.refresh_catalog(force=force, privacy=self.privacy_on()))
+        """The Armenian model's manifest entry (speech_hy.refresh_catalog), and the newer model where
+        only an older one is here (speech_hy.upgrade): True when what the pages show changed."""
+        changed = bool(speech_hy.refresh_catalog(force=force, privacy=self.privacy_on()))
+        return bool(speech_hy.upgrade(privacy=self.privacy_on())) or changed
 
 
 def _thread(fn, *args):

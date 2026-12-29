@@ -1,11 +1,18 @@
-"""Armenian speech on this computer (Gusan 2.0.1): NVIDIA's FastConformer, run by sherpa-onnx.
+"""Armenian speech on this computer (Gusan 2.0.1): Chepr 2, run by sherpa-onnx.
 
 Whisper on this computer is poor at Armenian (speech_langs.LOCAL_WHISPER_POOR). This module is a
-second local speech engine for that one language: NVIDIA's "stt_hy_fastconformer_hybrid_large_pc"
-(CC BY 4.0), converted to int8 for sherpa-onnx - 105 MB to download, 221 MB in memory, a 10 s piece
-in about 0.9 s on a laptop CPU, 12.1 % word error rate on FLEURS Armenian (NVIDIA: 12.3 %; Whisper
-large-v3: 65 %). No Qt here: Linux CI imports it, and sherpa_onnx is only imported when a model is
-loaded (it is optional: without it the model is simply never listed).
+second local speech engine for that one language: "Chepr 2 Armenian" (cqwerity, CC BY 4.0), NVIDIA's
+"stt_hy_fastconformer_hybrid_large_pc" trained further by davitlive5 (Lapillus-v2) and then on everyday
+talk - int8 for sherpa-onnx, 105 MB to download, 221 MB in memory, a 10 s piece in about 0.9 s on a
+laptop CPU. On 1,100 open recordings it makes 1.7 fewer mistakes in 100 words than NVIDIA's own, which
+Gusan shipped until 2.1.12 (3.0 fewer on free speech and dialects; the interval is 1.2 - 2.3). No Qt here:
+Linux CI imports it, and sherpa_onnx is only imported when a model is loaded (it is optional: without it
+the model is simply never listed).
+
+TWO EDITIONS. PINS is the model Gusan offers now, OLD_PINS the one it offered before. A computer that has
+only the old one keeps using it, under its own name (real_name), until the new one is here: upgrade()
+fetches it quietly on the worker that looks at the catalog, never in Privacy mode, and then deletes the old
+one. MODEL_ID is a config value and stays "hy-fastconformer" for both (it means "the Armenian model").
 
 PUBLIC API (everything below is thread-safe unless it says otherwise)
 
@@ -26,9 +33,10 @@ PUBLIC API (everything below is thread-safe unless it says otherwise)
                                 ("hy"), or "multi" whose ticked languages are all Armenian.
                                 "auto", every other language and any real mix: False -> Whisper.
     fallback_whisper(downloaded, device="cpu")   the Whisper id used for a language it doesn't cover
-    credit() -> dict            NVIDIA's credit line and links (CC BY 4.0)
+    credit() -> dict            the makers' credit line and links (CC BY 4.0)
     ROW_HINT                    the one-line hint of the model's row
-    SIZE_TEXT / REAL_NAME / PLAIN_NAME   "105 MB" / "NVIDIA FastConformer Armenian" / "Armenian"
+    real_name()                 the name of the edition on this computer, else of the one offered
+    SIZE_TEXT / REAL_NAME / PLAIN_NAME   "105 MB" / "Chepr 2 Armenian" / "Armenian"
 
   Catalog (the optional manifest) - blocking, WORKER THREADS ONLY
     refresh_catalog(force=False, privacy=False) -> bool   fetch https://gusan.aibuben.xyz/models/
@@ -50,6 +58,7 @@ PUBLIC API (everything below is thread-safe unless it says otherwise)
                                 short code): NotAvailable, NoRuntime, PrivacyBlocked, Cancelled,
                                 DownloadFailed.
     cancel_download() / request_cancel()   stop a running download (it keeps its part file)
+    upgrade(privacy=False) -> bool   only the old edition is here: fetch the new one (True when it did)
     remove() -> bool            unload and delete the model (raises InUse while it transcribes)
 
   Speech
@@ -104,45 +113,62 @@ logger = logging.getLogger("transcribe")
 # ── what the model is ───────────────────────────────────────────────────────────
 MODEL_ID = hardware.HY_MODEL_ID                 # "hy-fastconformer"
 KIND = "speech_hy"                              # model_manager's kind (telemetry "kind")
-MANIFEST_KEY = "hy-fastconformer-int8"          # its key in the manifest's "models"
-MODEL_DIR_NAME = "sherpa-onnx-nemo-hy-fastconformer-int8"
+MANIFEST_KEY = "hy-chepr-2-int8"                # its key in the manifest's "models" (older apps read theirs)
+MODEL_DIR_NAME = "sherpa-onnx-nemo-hy-chepr-2-int8"
 MIN_SHERPA = (1, 13, 5)                         # 1.12.26 - 1.13.4 return EMPTY text for ~13 % of clips
 
-# WHERE IT IS HOSTED. The founder has not hosted the file yet: while this is empty (and no
-# manifest entry exists) the model is hidden and nothing here touches the network. To switch it on
-# WITHOUT an app update, put the archive somewhere on POLICY.file_hosts and publish
-# https://gusan.aibuben.xyz/models/manifest.json:
-#   {"models": {"hy-fastconformer-int8": {"url": "https://...", "sha256": "<ARMENIAN_MODEL_SHA256>",
-#                                         "size": <ARMENIAN_MODEL_SIZE>, "version": "1"}}}
-# (or set ARMENIAN_MODEL_URL in the next release). Either way only the exact archive built for
-# Gusan can be installed: its SHA-256 and size are pinned below, and so is every file inside it.
+# WHERE IT IS HOSTED. Put the archive somewhere on POLICY.file_hosts and add it to
+# https://gusan.aibuben.xyz/models/manifest.json (beside the older entry, which older apps still read):
+#   {"models": {"hy-chepr-2-int8": {"url": "https://...", "sha256": "<ARMENIAN_MODEL_SHA256>",
+#                                   "size": <ARMENIAN_MODEL_SIZE>, "version": "2"}}}
+# (or set ARMENIAN_MODEL_URL in a release). While there is neither, a computer without the model hides it
+# and nothing here touches the network but that one lookup. Only the exact archive built for Gusan can be
+# installed: its SHA-256 and size are pinned below, and so is every file inside it.
 ARMENIAN_MODEL_URL = ""
-ARMENIAN_MODEL_SHA256 = "309509e3cac257c5c675bec5e8145d85ad25ca46c8e99d31f8f3fe7f9428ebf1"
-ARMENIAN_MODEL_SIZE = 105_462_960               # bytes
-ARMENIAN_MODEL_VERSION = "1"
+ARMENIAN_MODEL_SHA256 = "78fe396fece7c3d546e89bc2db62a2079221443c1a107c04d8ffc1908101870b"
+ARMENIAN_MODEL_SIZE = 105_440_209               # bytes
+ARMENIAN_MODEL_VERSION = "2"
 
-# File name -> (size in bytes, SHA-256) of what the archive unpacks to (nemo_work/release/
-# SHA256SUMS.txt). The archive holds one folder, MODEL_DIR_NAME, with exactly these five files.
+# File name -> (size in bytes, SHA-256) of what the archive unpacks to. The archive holds one folder,
+# MODEL_DIR_NAME, with exactly these five files.
 MODEL_FILES = {
+    "encoder.int8.onnx": (131_113_806, "834db6453f52de03c091fa628e34b5f96d24d133c2713d4ba7455b233c390d31"),
+    "decoder.int8.onnx": (3_956_192, "517de9e732a3f46c68c5f352afdbaf60d214ee690780d8bf56dfc8c2b883afeb"),
+    "joiner.int8.onnx": (1_408_461, "f945a57d6a24f62a0b81e1828eb925d9618b0442fdb92f61b1a8fc6d7a43f8be"),
+    "tokens.txt": (12_946, "221b1dd978a2d8f4fe8a8e185e400c09f98d71c887de9099cb2f1154d321416b"),
+    "NOTICE.txt": (1_825, "d4a2a69004d65013b99b3950b7b83c78d25c72c7201ff5f1838746b06904001d"),
+}
+# What Gusan 2.0.1 - 2.1.12 installed: NVIDIA's own model. Never downloaded any more, still used where it is.
+OLD_DIR_NAME = "sherpa-onnx-nemo-hy-fastconformer-int8"
+OLD_FILES = {
     "encoder.int8.onnx": (131_113_824, "38ca762e242295a2d57c0a0a55da628eeabb3f0b5d5309ac355aaa3385cec3c8"),
     "decoder.int8.onnx": (3_955_863, "00766e155e6236005dc16cebedac713b92dbe3d6db0b1094e2aa62bd5ef55fdb"),
     "joiner.int8.onnx": (1_408_182, "6973a71aae6e68b963eb181023e6dd4754fea4562b2fae3fa687fbb235e6ebd5"),
     "tokens.txt": (12_946, "221b1dd978a2d8f4fe8a8e185e400c09f98d71c887de9099cb2f1154d321416b"),
     "NOTICE.txt": (1_710, "46a5c5213e80b24552c39a1b6a6cfd48ddec164b1bbde1b7e648eb76bef56067"),
 }
+OLD_ARCHIVE_SHA256 = "309509e3cac257c5c675bec5e8145d85ad25ca46c8e99d31f8f3fe7f9428ebf1"
+OLD_ARCHIVE_SIZE = 105_462_960
 NEEDED_FILES = ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt", "NOTICE.txt")
 SIZE_TEXT = "105 MB"
 
 # ── names and words ─────────────────────────────────────────────────────────────
 PLAIN_NAME = hardware.HY_INFO.plain             # "Armenian"
-REAL_NAME = hardware.HY_INFO.real               # "NVIDIA FastConformer Armenian"
-CREDIT_URL = "https://huggingface.co/nvidia/stt_hy_fastconformer_hybrid_large_pc"
+REAL_NAME = hardware.HY_INFO.real               # "Chepr 2 Armenian"
+OLD_NAME = hardware.HY_OLD_INFO.real            # "NVIDIA FastConformer Armenian"
+CREDIT_URL = "https://huggingface.co/cqwerity/chepr-armenian-2-onnx"
+OLD_CREDIT_URL = "https://huggingface.co/nvidia/stt_hy_fastconformer_hybrid_large_pc"
 LICENSE_NAME = "CC BY 4.0"
 LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/"
-CREDIT_TEXT = ("Armenian speech model: NVIDIA FastConformer (CC BY 4.0), converted for Gusan. "
-               "Not made or endorsed by NVIDIA.")
+CREDIT_TEXT = ("Armenian speech model: Chepr 2 by cqwerity, from Lapillus-v2 by davitlive5 and NVIDIA "
+               "FastConformer (CC BY 4.0), converted for Gusan. Not endorsed by its makers.")
+OLD_CREDIT_TEXT = ("Armenian speech model: NVIDIA FastConformer (CC BY 4.0), converted for Gusan. "
+                   "Not made or endorsed by NVIDIA.")
+# The small line beside the credit in Settings.
+CREDIT_HINT = "By cqwerity, davitlive5 and NVIDIA, license CC BY 4.0. Converted for Gusan; not endorsed by them."
+OLD_CREDIT_HINT = "By NVIDIA, license CC BY 4.0. Converted for Gusan; not made or endorsed by NVIDIA."
 # The one line under the model's row. Functional, no more.
-ROW_HINT = "Used when the language is Armenian. Model by NVIDIA (CC BY 4.0)."
+ROW_HINT = "Used when the language is Armenian. Model by cqwerity, davitlive5 and NVIDIA (CC BY 4.0)."
 
 MSG_NOT_AVAILABLE = "This model can't be downloaded right now. Try again later."
 MSG_NO_RUNTIME = "This copy of Gusan can't run the Armenian model."
@@ -239,6 +265,8 @@ class Policy:
 
 
 PINS = Pins()
+OLD_PINS = Pins(dir_name=OLD_DIR_NAME, files=dict(OLD_FILES), archive_sha256=OLD_ARCHIVE_SHA256,
+                archive_size=OLD_ARCHIVE_SIZE)
 POLICY = Policy()
 
 
@@ -256,7 +284,19 @@ def models_dir():
 
 
 def model_dir(pins=None):
-    return os.path.join(models_dir(), _pins(pins).dir_name)
+    """The model's folder: of ``pins``, else of the edition that is on this computer (current_pins)."""
+    return os.path.join(models_dir(), (pins if pins is not None else current_pins()).dir_name)
+
+
+def current_pins():
+    """The edition this computer uses: the one offered now, or the old one while only that is here."""
+    return OLD_PINS if old_only() else PINS
+
+
+def old_only():
+    """Only the edition an earlier Gusan installed is on this computer (a few file stats)."""
+    folder = lambda pins: os.path.join(models_dir(), pins.dir_name)       # noqa: E731
+    return not files_present(folder(PINS), PINS) and files_present(folder(OLD_PINS), OLD_PINS)
 
 
 def _download_dir():
@@ -286,7 +326,14 @@ def files_present(directory, pins=None):
 
 
 def ready(pins=None):
+    """The model is on this computer (either edition, unless ``pins`` names one)."""
+    pins = pins if pins is not None else current_pins()
     return files_present(model_dir(pins), pins)
+
+
+def real_name():
+    """The name of the edition that is here, else of the one that is offered."""
+    return OLD_NAME if old_only() else REAL_NAME
 
 
 # ── the runtime (sherpa-onnx, optional) ──────────────────────────────────────────
@@ -553,7 +600,7 @@ def refresh_catalog(force=False, privacy=False, now=None, policy=None, pins=None
             return False
         if not runtime_ok():
             return False                      # nothing to offer on a copy that cannot run it
-        if ready(pins):
+        if ready(pins):                       # (the edition offered now, not an old one: that one is replaced)
             return False                      # it is already here (listed whatever the manifest says): no lookup
         now = time.time() if now is None else now
         with _catalog_lock:
@@ -589,12 +636,14 @@ def status(pins=None, policy=None):
     state = "hidden" if not visible else ("ready" if is_ready else "missing")
     return {"state": state, "listed": visible, "ready": bool(is_ready and visible),
             "has_source": source, "runtime": runtime, "size_text": SIZE_TEXT,
-            "name": REAL_NAME, "plain": PLAIN_NAME, "hint": ROW_HINT, "id": MODEL_ID}
+            "name": real_name(), "plain": PLAIN_NAME, "hint": ROW_HINT, "id": MODEL_ID}
 
 
 def credit():
-    """NVIDIA's credit for the Settings / About credits line."""
-    return {"name": REAL_NAME, "text": CREDIT_TEXT, "url": CREDIT_URL,
+    """The makers' credit for the Settings / About credits line, of the edition that is here."""
+    old = old_only()
+    return {"name": OLD_NAME if old else REAL_NAME, "text": OLD_CREDIT_TEXT if old else CREDIT_TEXT,
+            "url": OLD_CREDIT_URL if old else CREDIT_URL, "hint": OLD_CREDIT_HINT if old else CREDIT_HINT,
             "license": LICENSE_NAME, "license_url": LICENSE_URL}
 
 
@@ -992,22 +1041,63 @@ def _disk_or_other(e):
     return DownloadFailed(MSG_OTHER, "other")
 
 
+def upgrade(privacy=False, *, policy=None):
+    """Only the old edition is on this computer: fetch the one offered now, then delete the old one.
+    The person already chose to have this model, so nobody is asked and no page changes meanwhile: the
+    old one keeps reading until the new one is whole. Never in Privacy mode. Blocking (worker threads
+    only), never raises; an interrupted download goes on next time. True when the new one is here."""
+    try:
+        if not old_only():
+            drop_old()                            # (left behind when it was in use the last time)
+            return False
+        if privacy or catalog_entry(None, policy) is None:
+            return False
+        download(policy=policy, pins=PINS)
+        if not os.path.isdir(os.path.join(models_dir(), OLD_PINS.dir_name)):
+            remove(PINS)                          # the person deleted the model meanwhile: it stays deleted
+            return False
+    except Cancelled:
+        return False
+    except SpeechHyError as e:
+        logger.info("The newer Armenian model isn't here yet (%s)", e.reason)
+        return False
+    except Exception:
+        logger.warning("The newer Armenian model could not be fetched", exc_info=True)
+        return False
+    drop_old()
+    return True
+
+
+def drop_old():
+    """Delete the old edition once the new one is here. A piece being read keeps the old one in memory
+    until it ends; its files are not needed any more."""
+    if not files_present(os.path.join(models_dir(), PINS.dir_name), PINS):
+        return False
+    folder = os.path.join(models_dir(), OLD_PINS.dir_name)
+    if not os.path.isdir(folder):
+        return False
+    eng = _ENGINE
+    if eng is not None:
+        eng.unload()
+    shutil.rmtree(folder, ignore_errors=True)
+    return not os.path.isdir(folder)
+
+
 def remove(pins=None):
-    """Delete the model (and any download left over). False when there was nothing to delete.
-    Raises InUse while a piece is being transcribed with it."""
-    pins = _pins(pins)
+    """Delete the model (both editions, and any download left over). False when there was nothing to
+    delete. Raises InUse while a piece is being transcribed with it."""
     eng = _ENGINE
     if eng is not None and not eng.unload():
         raise InUse()
-    directory = model_dir(pins)
-    existed = os.path.isdir(directory)
-    for path in (directory, directory + ".part", directory + ".old", _download_dir()):
+    folders = [os.path.join(models_dir(), p.dir_name) for p in ((pins,) if pins is not None else (PINS, OLD_PINS))]
+    existed = any(os.path.isdir(d) for d in folders)
+    for path in [d + tail for d in folders for tail in ("", ".part", ".old")] + [_download_dir()]:
         try:
             shutil.rmtree(path)
         except FileNotFoundError:
             pass
         except OSError as e:
-            if path == directory:
+            if path in folders:
                 raise InUse(MSG_IN_USE) from e
     return existed
 
@@ -1304,8 +1394,10 @@ class Engine:
         self.last_seconds = 0.0
 
     # -- state
-    def _directory(self):
-        return self._dir or model_dir(self._pins)
+    def _files(self):
+        """(folder, pins) of the model to load: the test's own, else the edition on this computer."""
+        pins = self._pins if self._pins is not None else current_pins()
+        return self._dir or model_dir(pins), pins
 
     def loaded(self):
         return self._rec is not None
@@ -1321,8 +1413,8 @@ class Engine:
 
     # -- load / unload
     def _build_locked(self):
-        directory = self._directory()
-        if not files_present(directory, self._pins):
+        directory, pins = self._files()
+        if not files_present(directory, pins):
             raise NotReady()
         t0 = time.monotonic()
         try:

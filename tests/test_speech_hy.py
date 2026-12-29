@@ -48,16 +48,25 @@ needs_numpy = unittest.skipUnless(_real_numpy(), "real numpy not importable (stu
 
 SR = 16000
 
-# What nemo_work/release/SHA256SUMS.txt says about the package (the pins in speech_hy.py must be
-# exactly these: a typo there would make every download fail its check).
+# What the package's SHA256SUMS.txt says (the pins in speech_hy.py must be exactly these: a typo
+# there would make every download fail its check).
 REAL_FILES = {
+    "encoder.int8.onnx": (131_113_806, "834db6453f52de03c091fa628e34b5f96d24d133c2713d4ba7455b233c390d31"),
+    "decoder.int8.onnx": (3_956_192, "517de9e732a3f46c68c5f352afdbaf60d214ee690780d8bf56dfc8c2b883afeb"),
+    "joiner.int8.onnx": (1_408_461, "f945a57d6a24f62a0b81e1828eb925d9618b0442fdb92f61b1a8fc6d7a43f8be"),
+    "tokens.txt": (12_946, "221b1dd978a2d8f4fe8a8e185e400c09f98d71c887de9099cb2f1154d321416b"),
+    "NOTICE.txt": (1_825, "d4a2a69004d65013b99b3950b7b83c78d25c72c7201ff5f1838746b06904001d"),
+}
+REAL_ARCHIVE = ("78fe396fece7c3d546e89bc2db62a2079221443c1a107c04d8ffc1908101870b", 105_440_209)
+# The one Gusan 2.0.1 - 2.1.12 installed.
+OLD_FILES = {
     "encoder.int8.onnx": (131_113_824, "38ca762e242295a2d57c0a0a55da628eeabb3f0b5d5309ac355aaa3385cec3c8"),
     "decoder.int8.onnx": (3_955_863, "00766e155e6236005dc16cebedac713b92dbe3d6db0b1094e2aa62bd5ef55fdb"),
     "joiner.int8.onnx": (1_408_182, "6973a71aae6e68b963eb181023e6dd4754fea4562b2fae3fa687fbb235e6ebd5"),
     "tokens.txt": (12_946, "221b1dd978a2d8f4fe8a8e185e400c09f98d71c887de9099cb2f1154d321416b"),
     "NOTICE.txt": (1_710, "46a5c5213e80b24552c39a1b6a6cfd48ddec164b1bbde1b7e648eb76bef56067"),
 }
-REAL_ARCHIVE = ("309509e3cac257c5c675bec5e8145d85ad25ca46c8e99d31f8f3fe7f9428ebf1", 105_462_960)
+OLD_ARCHIVE = ("309509e3cac257c5c675bec5e8145d85ad25ca46c8e99d31f8f3fe7f9428ebf1", 105_462_960)
 
 DIR_NAME = "sherpa-onnx-test-model"
 FILES = {
@@ -244,7 +253,12 @@ class TestPins(unittest.TestCase):
         self.assertEqual(speech_hy.ARMENIAN_MODEL_SHA256, REAL_ARCHIVE[0])
         self.assertEqual(speech_hy.ARMENIAN_MODEL_SIZE, REAL_ARCHIVE[1])
         self.assertEqual(set(speech_hy.NEEDED_FILES), set(REAL_FILES))
-        self.assertEqual(speech_hy.MODEL_DIR_NAME, "sherpa-onnx-nemo-hy-fastconformer-int8")
+        self.assertEqual(speech_hy.MODEL_DIR_NAME, "sherpa-onnx-nemo-hy-chepr-2-int8")
+
+    def test_the_old_edition_is_still_known_exactly(self):
+        self.assertEqual(dict(speech_hy.OLD_PINS.files), OLD_FILES)
+        self.assertEqual((speech_hy.OLD_PINS.archive_sha256, speech_hy.OLD_PINS.archive_size), OLD_ARCHIVE)
+        self.assertEqual(speech_hy.OLD_PINS.dir_name, "sherpa-onnx-nemo-hy-fastconformer-int8")
 
     def test_the_names_and_the_credit(self):
         self.assertEqual(speech_hy.MODEL_ID, "hy-fastconformer")
@@ -253,13 +267,14 @@ class TestPins(unittest.TestCase):
         for other in ("", None, "small", "large-v3", "hy", "cloud", "own:google"):
             self.assertFalse(speech_hy.is_hy_model(other))
         c = speech_hy.credit()
-        self.assertIn("NVIDIA", c["name"])
+        self.assertEqual(c["name"], "Chepr 2 Armenian")
         self.assertEqual(c["license"], "CC BY 4.0")
-        self.assertTrue(c["url"].startswith("https://huggingface.co/nvidia/"))
+        self.assertTrue(c["url"].startswith("https://huggingface.co/cqwerity/"))
         self.assertTrue(c["license_url"].startswith("https://creativecommons.org/"))
-        self.assertIn("NVIDIA", speech_hy.ROW_HINT)
+        for who in ("cqwerity", "davitlive5", "NVIDIA"):                              # every maker, everywhere
+            for text in (speech_hy.ROW_HINT, speech_hy.CREDIT_TEXT, speech_hy.CREDIT_HINT, c["hint"], c["text"]):
+                self.assertIn(who, text)
         self.assertIn("CC BY 4.0", speech_hy.ROW_HINT)
-        self.assertIn("NVIDIA", speech_hy.CREDIT_TEXT)
         for word in ("ONNX", "transducer", "CTC", "token", "sherpa"):                # no jargon in what people read
             for text in (speech_hy.ROW_HINT, speech_hy.CREDIT_TEXT, speech_hy.MSG_NOT_AVAILABLE,
                          speech_hy.MSG_NO_RUNTIME, speech_hy.MSG_UNSAFE, speech_hy.MSG_INCOMPLETE,
@@ -269,7 +284,7 @@ class TestPins(unittest.TestCase):
     def test_the_model_is_not_in_the_whisper_catalog(self):
         import hardware
         self.assertNotIn(speech_hy.MODEL_ID, hardware.MODEL_INFO)
-        self.assertEqual(hardware.info(speech_hy.MODEL_ID).real, "NVIDIA FastConformer Armenian")
+        self.assertEqual(hardware.info(speech_hy.MODEL_ID).real, "Chepr 2 Armenian")
         self.assertTrue(hardware.is_speech_id("small"))
         self.assertTrue(hardware.is_speech_id(speech_hy.MODEL_ID))
         self.assertFalse(hardware.is_speech_id("cloud"))
@@ -283,7 +298,7 @@ class TestPins(unittest.TestCase):
         self.assertIn("sherpa-onnx>=1.13.5", text)
 
     def test_the_registered_name_of_the_manifest_entry(self):
-        self.assertEqual(speech_hy.MANIFEST_KEY, "hy-fastconformer-int8")
+        self.assertEqual(speech_hy.MANIFEST_KEY, "hy-chepr-2-int8")          # (older apps read hy-fastconformer-int8)
         self.assertEqual(speech_hy.POLICY.manifest_url, "https://gusan.aibuben.xyz/models/manifest.json")
         self.assertEqual(speech_hy.POLICY.manifest_hosts, ("gusan.aibuben.xyz",))
         self.assertEqual(set(speech_hy.POLICY.file_hosts), {
@@ -1111,6 +1126,126 @@ class TestDownload(_Base):
         self.assertFalse(speech_hy.ready(self.pins))
         self.assertFalse(os.path.exists(os.path.dirname(self.part_path())))
         self.assertFalse(speech_hy.remove(self.pins))                               # nothing left to delete
+
+
+# ── the edition an earlier Gusan installed ──────────────────────────────────────
+
+OLD_DIR = "sherpa-onnx-old-test-model"
+OLD_DATA = dict(FILES, **{"encoder.int8.onnx": b"O" * 2900, "NOTICE.txt": b"The old one\n"})
+
+
+class TestTheOldEdition(_Base):
+    """It keeps working under its own name until the new one is here, which then takes its place."""
+
+    def setUp(self):
+        super().setUp()
+        old = make_pins(make_zip(OLD_DATA, OLD_DIR), OLD_DATA, OLD_DIR)
+        for name, value in (("PINS", self.pins), ("OLD_PINS", old)):
+            p = mock.patch.object(speech_hy, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        self.root = os.path.join(self.tmp, "models")
+        self.old, self.new = os.path.join(self.root, OLD_DIR), os.path.join(self.root, DIR_NAME)
+
+    def put(self, folder, files):
+        os.makedirs(folder)
+        for name, data in files.items():
+            Path(folder, name).write_bytes(data)
+
+    def served(self):
+        h = self.host()
+        h.serve("/m.zip", self.archive)
+        speech_hy._write_cache(speech_hy.Entry(h.base + "/m.zip", self.pins.archive_sha256,
+                                               self.pins.archive_size, "2"), time.time())
+        return h, self.policy(h)
+
+    def test_alone_it_is_the_model_under_its_own_name(self):
+        self.put(self.old, OLD_DATA)
+        self.assertTrue(speech_hy.old_only())
+        self.assertTrue(speech_hy.ready())
+        self.assertFalse(speech_hy.ready(speech_hy.PINS))
+        self.assertEqual(speech_hy.model_dir(), self.old)
+        self.assertEqual(speech_hy.Engine()._files()[0], self.old)
+        self.assertEqual(speech_hy.real_name(), "NVIDIA FastConformer Armenian")
+        self.assertIn("not made or endorsed by NVIDIA", speech_hy.credit()["hint"])
+        import hardware
+        self.assertEqual(hardware.info(speech_hy.MODEL_ID).real, "NVIDIA FastConformer Armenian")
+
+    def test_without_either_the_new_one_is_offered(self):
+        self.assertFalse(speech_hy.old_only())
+        self.assertFalse(speech_hy.ready())
+        self.assertEqual(speech_hy.model_dir(), self.new)
+        self.assertEqual(speech_hy.real_name(), "Chepr 2 Armenian")
+        self.assertFalse(speech_hy.upgrade())                       # nobody asked for the model: nothing is fetched
+
+    def test_half_an_old_one_is_not_a_model(self):
+        self.put(self.old, {k: v for k, v in OLD_DATA.items() if k != "encoder.int8.onnx"})
+        self.assertFalse(speech_hy.old_only())
+        self.assertFalse(speech_hy.ready())
+
+    def test_the_new_one_takes_its_place(self):
+        self.put(self.old, OLD_DATA)
+        _h, pol = self.served()
+        self.assertTrue(speech_hy.upgrade(policy=pol))
+        self.assertFalse(os.path.exists(self.old))
+        self.assertTrue(speech_hy.ready(speech_hy.PINS))
+        self.assertEqual(speech_hy.model_dir(), self.new)
+        self.assertEqual(speech_hy.real_name(), "Chepr 2 Armenian")
+        self.assertFalse(speech_hy.upgrade(policy=pol))             # once
+
+    def test_never_in_privacy_mode(self):
+        self.put(self.old, OLD_DATA)
+        h, pol = self.served()
+        self.assertFalse(speech_hy.upgrade(privacy=True, policy=pol))
+        self.assertEqual(h.requests, [])
+        self.assertTrue(speech_hy.ready())
+
+    def test_a_failed_download_leaves_the_old_one_working(self):
+        self.put(self.old, OLD_DATA)
+        h, pol = self.served()
+        h.serve("/m.zip", b"x" * len(self.archive))                 # not the archive that is pinned
+        self.assertFalse(speech_hy.upgrade(policy=pol))
+        self.assertTrue(speech_hy.old_only())
+        self.assertEqual(speech_hy.model_dir(), self.old)
+
+    def test_deleted_while_the_new_one_was_on_its_way_it_stays_deleted(self):
+        self.put(self.old, OLD_DATA)
+        _h, pol = self.served()
+        real = speech_hy.download
+
+        def download(**kw):
+            speech_hy.remove()                                      # the person presses Delete meanwhile
+            return real(**kw)
+        with mock.patch.object(speech_hy, "download", download):
+            self.assertFalse(speech_hy.upgrade(policy=pol))
+        self.assertFalse(speech_hy.ready())
+        self.assertFalse(os.path.exists(self.new))
+
+    def test_one_that_was_in_use_is_deleted_the_next_time(self):
+        self.put(self.old, OLD_DATA)
+        self.put(self.new, FILES)
+        self.assertFalse(speech_hy.upgrade())
+        self.assertFalse(os.path.exists(self.old))
+        self.assertTrue(speech_hy.ready())
+
+    def test_with_no_address_yet_nothing_happens(self):
+        self.put(self.old, OLD_DATA)
+        self.assertFalse(speech_hy.upgrade(policy=self.policy()))
+        self.assertTrue(speech_hy.old_only())
+
+    def test_the_catalog_is_still_looked_at_while_only_the_old_one_is_here(self):
+        self.put(self.old, OLD_DATA)
+        h = self.host()
+        h.serve("/manifest.json", self.manifest(h.base + "/m.zip"))
+        self.assertTrue(speech_hy.refresh_catalog(force=True, policy=self.policy(h)))
+        self.assertEqual([r[0] for r in h.requests], ["/manifest.json"])
+
+    def test_remove_deletes_both(self):
+        self.put(self.old, OLD_DATA)
+        self.put(self.new, FILES)
+        self.assertTrue(speech_hy.remove())
+        self.assertEqual([os.path.exists(p) for p in (self.old, self.new)], [False, False])
+        self.assertFalse(speech_hy.remove())
 
 
 # ── who may use it ──────────────────────────────────────────────────────────────

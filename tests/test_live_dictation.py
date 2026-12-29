@@ -65,9 +65,12 @@ class TestWhenItRuns(unittest.TestCase):
         """Founder 2026-11-14: "it should do based on what model I decide for transcription so both have the same
         source" - a meeting on Best accuracy streamed for its live view all the same, and the live transcript showed
         the stream's words ("Thank you." on quiet speech) beside captions made of Best accuracy's. Fast: OpenAI's
-        live model for Armenian (the best in the founder's test), Gladia for the rest."""
+        live model for Armenian (the best in the founder's test), Gladia for the rest; the five other languages
+        GigaAM reads show their finished pieces."""
         self.assertEqual(self._engine("smart_meeting", language="fr", managed_speech_profile="fast"), "gladia")
         self.assertEqual(self._engine("smart_meeting", language="hy", managed_speech_profile="fast"), "openai")
+        for lang in ("az", "kk", "ky", "tg", "uz"):
+            self.assertIsNone(self._engine("smart_meeting", language=lang, managed_speech_profile="fast"), lang)
         for lang in ("fr", "hy", "multi", "auto"):
             self.assertIsNone(self._engine("smart_meeting", language=lang, managed_speech_profile="best"), lang)
         self.assertIsNone(self._engine("smart_meeting", language="en", privacy_mode=True))
@@ -86,10 +89,12 @@ class TestWhenItRuns(unittest.TestCase):
         self.assertIsNone(engine(None, "best"))
 
     def test_only_fast_streams_best_accuracy_never_does(self):
-        """The founder's pick (2026-11-07): Armenian Fast = OpenAI gpt-live-transcribe (Gladia writes it poorly),
-        Armenian Best accuracy = ElevenLabs Scribe v2 (the pieces). Since 2026-11-09 Best accuracy never streams in
-        any language (its text was Gladia's live text, not the more accurate engines the row names)."""
-        self.assertEqual(self._engine(language="hy", managed_speech_profile="fast"), "openai")
+        """Since 2026-11-09 Best accuracy never streams in any language (its text was Gladia's live text, not the more
+        accurate engines the row names). Fast streams, except in the languages GigaAM reads (the founder's pick of
+        2026-12-29, Armenian before it was OpenAI gpt-live-transcribe): their text is the pieces'."""
+        import speech_langs
+        for lang in speech_langs.PIECES_BEST:
+            self.assertIsNone(self._engine(language=lang, managed_speech_profile="fast"), lang)
         self.assertIsNone(self._engine(language="hy", managed_speech_profile="best"))
         self.assertIsNone(self._engine(language="fr", managed_speech_profile="best"))
         self.assertIsNone(self._engine(language="auto", managed_speech_profile="best"))
@@ -246,11 +251,13 @@ class TestAtStop(unittest.TestCase):
         self.assertEqual(r._speech_ran["ran_model"], "gpt-live-transcribe")
 
     def test_a_take_with_armenian_uses_the_pieces_text(self):
-        """Real-time Gladia writes Armenian poorly: Gusan Cloud's own engines (ElevenLabs Scribe first) do it."""
+        """Real-time Gladia writes Armenian poorly: Gusan Cloud's own engines do it. The same for the five others."""
         s = FakeSession("I'm testing. Je voudrais dormir. Armenian.", language="en", languages=("en", "fr", "hy"))
         r = _rec(_live_session=s)
         self.assertIsNone(AR._finish_live(r))
         self.assertTrue(s.stopped)
+        for lang in ("az", "kk", "ky", "tg", "uz"):
+            self.assertIsNone(AR._finish_live(_rec(_live_session=FakeSession("Hi.", languages=("en", lang)))), lang)
         s = FakeSession("I'm testing. Je voudrais dormir.", languages=("en", "fr"))
         self.assertEqual(AR._finish_live(_rec(_live_session=s)), ("I'm testing. Je voudrais dormir.", "en"))
 

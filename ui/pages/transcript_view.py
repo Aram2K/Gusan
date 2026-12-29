@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (QBoxLayout, QFileDialog, QFrame, QGraphicsBlurEff
 import docx_export
 import engine_choice
 import hardware
+import speech_langs
 import transcript_store
 from ui import theme
 from ui.components import Button, Chip, icons, label
@@ -52,9 +53,7 @@ KIND_EMOJI = {"voice": MIC, "video": FILM, "call": PHONE}
 KIND_LABEL = {"voice": "Voice recording", "video": "Video", "call": "Call"}
 
 # Languages as the Audio to text rail lists them (main.LANG_NAMES; BRIEF rev 2 rule 4).
-LANGUAGES = (("auto", "Detect automatically"), ("multi", "Mixed languages"), ("en", "English"),
-             ("ar", "Arabic"), ("hy", "Armenian"), ("fr", "French"), ("de", "German"),
-             ("ru", "Russian"), ("es", "Spanish"))
+LANGUAGES = tuple(speech_langs.picker_languages(("auto", "Detect automatically"), ("multi", "Mixed languages")))
 LANGUAGE_NAMES = dict(LANGUAGES)
 
 # Speaker colours on the paper: Speaker 1 blue, Speaker 2 green (mockup), then more tokens.

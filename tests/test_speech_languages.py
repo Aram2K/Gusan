@@ -78,11 +78,43 @@ class TestTheTable(unittest.TestCase):
     """Which engine family can transcribe which language - data, one place."""
 
     def test_whisper_and_gemini_know_every_whisper_language_armenian_included(self):
+        self.assertEqual(sl.LANGUAGE_SUPPORT[sl.FAMILY_WHISPER], frozenset(sl.WHISPER_NAMES))
+        self.assertEqual(sl.LANGUAGE_SUPPORT[sl.FAMILY_GEMINI], frozenset(sl.ALL_NAMES))
         for family in (sl.FAMILY_WHISPER, sl.FAMILY_GEMINI):
-            self.assertEqual(sl.LANGUAGE_SUPPORT[family], frozenset(sl.WHISPER_NAMES))
             self.assertTrue(sl.supports(family, "hy"))
             self.assertTrue(sl.supports(family, "hye"))
-        self.assertTrue(set(sl.NAMES) <= set(sl.WHISPER_NAMES))          # every language the app offers
+        self.assertTrue(set(sl.NAMES) <= set(sl.ALL_NAMES))              # every language the app offers
+
+    def test_a_language_whisper_does_not_know_is_never_asked_of_it(self):
+        """Kyrgyz: the cloud engines write it, faster-whisper would raise on "ky"."""
+        self.assertEqual(sl.normalize("ky-KG"), "ky")
+        self.assertEqual(sl.normalize("Kyrgyz"), "ky")
+        self.assertEqual(sl.language_name("kir"), "Kyrgyz")
+        self.assertIsNone(sl.whisper_language("ky"))
+        self.assertFalse(sl.supports(sl.FAMILY_WHISPER, "ky"))
+        self.assertTrue(sl.supports(sl.FAMILY_GIGAAM, "ky"))
+        for code in sl.CLOUD_ONLY_NAMES:
+            self.assertNotIn(code, sl.WHISPER_NAMES)
+            self.assertIn(code, sl.LOCAL_WHISPER_POOR)                   # so the app says so and offers the cloud
+        for code in sl.NAMES:
+            if code not in sl.CLOUD_ONLY_NAMES:
+                self.assertEqual(sl.whisper_language(code), code)
+
+    def test_the_languages_read_from_pieces_are_the_proxys_gigaam_languages(self):
+        import os
+        import re
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            "supabase", "functions", "transcribe-proxy", "index.ts")
+        if not os.path.exists(path):
+            self.skipTest("no transcribe-proxy source here")
+        with open(path, encoding="utf-8") as f:
+            m = re.search(r"const GIGAAM_LANGS = new Map\((.*?)\);", f.read(), re.S)
+        self.assertIsNotNone(m)
+        self.assertEqual(set(re.findall(r'\["([a-z]+)",', m.group(1))), set(sl.PIECES_BEST))
+        for code, name in sl.PIECES_BEST.items():
+            self.assertEqual(sl.NAMES[code], name)                       # the app offers every one of them
+            self.assertTrue(sl.supports(sl.FAMILY_GIGAAM, code), code)
+            self.assertTrue(sl.local_whisper_poor(code), code)
 
     def test_voxtral_is_only_its_own_list_and_never_armenian(self):
         self.assertEqual(sl.LANGUAGE_SUPPORT[sl.FAMILY_VOXTRAL], sl.MISTRAL_LANGS)
@@ -110,7 +142,7 @@ class TestTheTable(unittest.TestCase):
 
     def test_gpt_and_scribe_cover_what_whisper_covers_and_are_capable(self):
         for family in (sl.FAMILY_GPT, sl.FAMILY_SCRIBE):
-            self.assertEqual(sl.LANGUAGE_SUPPORT[family], frozenset(sl.WHISPER_NAMES))
+            self.assertEqual(sl.LANGUAGE_SUPPORT[family], frozenset(sl.ALL_NAMES))
             self.assertTrue(sl.supports(family, "hy"))
         for model in ("gpt-transcribe", "gpt-4o-transcribe", "GPT Transcribe", "scribe_v2",
                       "ElevenLabs Scribe v2", "gemini-2.5-flash"):

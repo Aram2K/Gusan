@@ -152,8 +152,8 @@ def test_headings_are_not_rows_and_a_row_has_its_chips_and_its_second_line(build
                                                     "own:google:gemini-2.5-pro")] == [
         ("cloud", "pro"), ("local",), ("cloud", "pro"), ("cloud", "pro"), ("cloud",)]
     assert box.row_note(box.findData("small")) == "Balanced"
-    assert box.row_note(box.findData("cloud:best")) == "ElevenLabs Scribe v2 · OpenAI GPT Transcribe · GPT-4o Transcribe"
-    assert box.row_note(box.findData("cloud")) == "ElevenLabs Scribe v2 · Mistral Voxtral · OpenAI GPT Transcribe"
+    assert box.row_note(box.findData("cloud:best")) == "ElevenLabs Scribe · OpenAI GPT Transcribe · GPT-4o Transcribe"
+    assert box.row_note(box.findData("cloud")) == "ElevenLabs Scribe · Cartesia Ink Whisper · Mistral Voxtral"
     assert box.row_note(box.findData("")) == "for Armenian"       # Automatic says what it would pick, and why
     assert box.itemText(box.findData("")) == "Automatic · Fast · Cloud · Pro"
 
@@ -438,7 +438,7 @@ def test_the_row_has_names_and_a_keyboard_path(build):
     free, _a = build("free")
     box = free.speech.combo
     spoken = box.itemData(box.findData("cloud:best"), Qt.AccessibleTextRole)
-    assert spoken == ("Best accuracy · Cloud · Pro. ElevenLabs Scribe v2 · OpenAI GPT Transcribe · GPT-4o Transcribe."
+    assert spoken == ("Best accuracy · Cloud · Pro. ElevenLabs Scribe · OpenAI GPT Transcribe · GPT-4o Transcribe."
                       " Speed 4 of 5, accuracy 5 of 5")                  # its tags, its second line and its dots
     assert int(box.focusPolicy().value) & int(Qt.TabFocus.value)                 # Tab reaches it
     box.setFocus()

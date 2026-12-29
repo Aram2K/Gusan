@@ -227,7 +227,7 @@ def test_free_with_tries_shows_the_shortcut_and_the_counter(pages, tries):
     page.hero_line.resize(one + 4, page.hero_line.height())
     assert page.hero_line.text() == "Press, say what you want, press again."
     assert page.exact_keys.accessibleName() == "Alt + R"          # the real dictation keys
-    assert page.exact_label.text() == "pastes your exact words."
+    assert page.exact_label.text() == "pastes what you said."
     assert not page.state_pro.isHidden()
     assert page.state_tries.isHidden() and page.state_used.isHidden() and page.state_guest.isHidden()
     assert not settings(app) and not upsells(app)
@@ -311,7 +311,7 @@ def test_how_it_works_plays_six_examples(pages, tries):
     assert page.demo.accessibleName() == "How Smart Actions work: Email"
     texts = [lb.text() for lb in page.findChildren(QLabel)]
     assert "How it works" in texts and "What you can say" not in texts
-    # The line under the examples is gone (the hero says Alt+R pastes the exact words).
+    # The line under the examples is gone (the hero says Alt+R pastes what you said).
     assert not [t for t in texts if "Say nothing special" in t]
     # On its own it moves on (the chips follow); a picked one plays again and again.
     page.demo.scene_changed.emit(3)

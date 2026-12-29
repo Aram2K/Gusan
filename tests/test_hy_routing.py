@@ -634,8 +634,8 @@ class TestFileJobs(unittest.TestCase):
         self.assertEqual(file_jobs.options_from_cfg({"file_model": HY})["model"], HY)
         self.assertEqual(file_jobs.options_from_cfg({"file_model": "small"})["model"], "small")
         self.assertIsNone(file_jobs.options_from_cfg({"file_model": "hy"})["model"])           # a value nothing knows
-        self.assertEqual(file_jobs.whisper_name(HY), "NVIDIA FastConformer Armenian")
-        self.assertEqual(file_jobs.display_name(HY), "NVIDIA FastConformer Armenian")
+        self.assertEqual(file_jobs.whisper_name(HY), "Chepr 2 Armenian")
+        self.assertEqual(file_jobs.display_name(HY), "Chepr 2 Armenian")
 
     def test_an_armenian_file_with_the_armenian_model(self):
         rec = self.Rec(self.engine())
@@ -645,7 +645,7 @@ class TestFileJobs(unittest.TestCase):
         self.assertEqual(rec.calls, [("hy", HY)])
         self.assertEqual(result["language"], "hy")
         self.assertEqual(downloads, [])
-        self.assertIn("Loading NVIDIA FastConformer Armenian", [p[1] for p in progress])
+        self.assertIn("Loading Chepr 2 Armenian", [p[1] for p in progress])
 
     def test_another_language_goes_to_whisper_and_the_result_says_so(self):
         rec = self.Rec(self.engine(covers=True, fallback="base"))
@@ -662,7 +662,7 @@ class TestFileJobs(unittest.TestCase):
         result, progress, downloads = self.run_job({"model": HY, "language": "hy", "speakers": False}, rec,
                                                    downloaded=lambda m: m != HY)
         self.assertEqual(downloads, [HY])
-        self.assertIn("Downloading NVIDIA FastConformer Armenian", [p[1] for p in progress])
+        self.assertIn("Downloading Chepr 2 Armenian", [p[1] for p in progress])
 
     def test_automatic_takes_the_armenian_model_for_an_armenian_file_when_it_is_already_there(self):
         rec = self.Rec(self.engine())
@@ -700,7 +700,7 @@ class TestFileJobs(unittest.TestCase):
         q._current = item
         q._on_info(item, {"model": HY})
         self.assertEqual(item["engine"], "local")
-        self.assertEqual(item["model_name"], "NVIDIA FastConformer Armenian")
+        self.assertEqual(item["model_name"], "Chepr 2 Armenian")
 
 
 class TestWhatAPageMayWrite(unittest.TestCase):
@@ -736,15 +736,15 @@ class TestWhatAPageMayWrite(unittest.TestCase):
         self.assertEqual(engine_choice.set_speech_source({}, "local", model="hy", pro=False)["problem"], "unknown")
 
     def test_it_is_named_for_what_it_is(self):
-        self.assertEqual(engine_choice.speech_model_name(HY), "NVIDIA FastConformer Armenian")
+        self.assertEqual(engine_choice.speech_model_name(HY), "Chepr 2 Armenian")
         self.assertEqual(engine_choice.speech_plain(HY), "Armenian")
-        self.assertEqual(engine_choice.model_tagged(HY), "NVIDIA FastConformer Armenian · Local")
+        self.assertEqual(engine_choice.model_tagged(HY), "Chepr 2 Armenian · Local")
         res = engine_choice.speech_engine({"whisper_model": HY, "backend": "local"}, False)
-        self.assertEqual((res["kind"], res["model_name"], res["model_id"]), ("local", "NVIDIA FastConformer Armenian", HY))
+        self.assertEqual((res["kind"], res["model_name"], res["model_id"]), ("local", "Chepr 2 Armenian", HY))
         self.assertIn("Local", res["tagged"])
         import pill_copy
-        self.assertEqual(pill_copy.speech_info("local", HY)["speech"], "NVIDIA FastConformer Armenian")
-        self.assertEqual(pill_copy._whisper_name(HY), "NVIDIA FastConformer Armenian")
+        self.assertEqual(pill_copy.speech_info("local", HY)["speech"], "Chepr 2 Armenian")
+        self.assertEqual(pill_copy._whisper_name(HY), "Chepr 2 Armenian")
 
     def test_it_is_not_in_the_whisper_pickers(self):
         self.assertNotIn(HY, engine_choice.SPEECH_MODELS)
@@ -756,11 +756,12 @@ class TestWhatAPageMayWrite(unittest.TestCase):
         with listed(True):
             row = engine_choice.hy_row()
             self.assertEqual(row["value"], HY)
-            self.assertEqual(row["name"], "NVIDIA FastConformer Armenian")
+            self.assertEqual(row["name"], "Chepr 2 Armenian")
             self.assertEqual(row["tags"], ("local",))
             # one muted line that says what it is for (and why another language is read by Whisper)
             self.assertEqual(row["note"], "Armenian only · about 105 MB · free, works offline")
-            self.assertIn("NVIDIA", row["name"])                       # credited in the name itself
+            self.assertIn("NVIDIA", row["tip"])                        # its makers are credited in the tip
+            self.assertIn("cqwerity", row["tip"])
             self.assertIn("CC BY 4.0", row["tip"])                     # ...and the licence in its tooltip
             self.assertEqual(row["group"], engine_choice.GROUP_THIS_COMPUTER)
             self.assertIn("Local", row["line"])

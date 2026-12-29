@@ -293,7 +293,7 @@ class TestAudioToTextModels(unittest.TestCase):
         for provider, name in ec.CLOUD_SPEECH_MODELS.items():
             self.assertEqual(ec.MODEL_NAMES[ec.CLOUD_SPEECH_IDS[provider]], name)
         # every model the server can answer with has a real name (X-Gusan-Model is shown as it says)
-        for mid in ("scribe_v2", "voxtral-mini-latest", "gpt-transcribe", "gpt-4o-transcribe",
+        for mid in ("gigaam-multilingual-v2", "scribe_v3", "scribe_v2", "ink-whisper", "voxtral-mini-latest", "gpt-transcribe", "gpt-4o-transcribe",
                     "gpt-4o-mini-transcribe", "whisper-1"):
             self.assertIn(mid, ec.MODEL_NAMES)
         self.assertEqual(set(ec.CLOUD_SPEECH_IDS), set(ec.CLOUD_SPEECH_MODELS))
@@ -311,7 +311,7 @@ class TestAudioToTextModels(unittest.TestCase):
         # a client asks for a PROFILE: the proxy knows both words, and no Gemini id is ever sent
         for word in ec.CLOUD_PROFILES:
             self.assertIn('"%s"' % word, source)
-        for mid in ("scribe_v2", "voxtral-mini-latest", "gpt-transcribe", "gpt-4o-transcribe"):
+        for mid in ("gigaam-multilingual-v2", "scribe_v2", "voxtral-mini-latest", "gpt-transcribe", "gpt-4o-transcribe"):
             self.assertIn('"%s"' % mid, source)             # the models it answers with are all named here
             self.assertIn(mid, ec.MODEL_NAMES)
 
@@ -963,7 +963,7 @@ class TestCloudRowsMatchTheServer(unittest.TestCase):
     drift away from what the server does without this failing."""
 
     ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    SPEECH = {"scribe_v2": "ElevenLabs Scribe v2", "voxtral-mini-latest": "Mistral Voxtral",
+    SPEECH = {"scribe_v3": "ElevenLabs Scribe", "ink-whisper": "Cartesia Ink Whisper", "voxtral-mini-latest": "Mistral Voxtral",
               "gpt-transcribe": "OpenAI GPT Transcribe", "gpt-4o-transcribe": "GPT-4o Transcribe",
               "solaria-3": "Gladia Solaria 3", "solaria-1": "Gladia Solaria 1"}
 
@@ -1044,12 +1044,18 @@ class TestRealtimeInTheRows(unittest.TestCase):
             for value, profile in ec.DICTATION_CLOUD_PROFILES.items():
                 self.assertEqual(rows[value], ec.CLOUD_PROFILE_NOTES[profile])
 
-    def test_armenian_names_openai_live_on_fast_and_scribe_on_best(self):
-        rows = {r["value"]: r["note"] for r in ec.dictation_speech_rows({"language": "hy"}, source="cloud")}
-        self.assertEqual(rows[ec.DICTATION_CLOUD],
-                         "OpenAI GPT Live Transcribe \u00b7 ElevenLabs Scribe v2 \u00b7 OpenAI GPT Transcribe")
-        self.assertEqual(rows[ec.DICTATION_CLOUD_BEST], ec.CLOUD_PROFILE_NOTES[ec.CLOUD_BEST])
-        self.assertTrue(rows[ec.DICTATION_CLOUD_BEST].startswith("ElevenLabs Scribe v2"))
+    def test_the_languages_gigaam_reads_name_it_first_on_both_profiles(self):
+        """Armenian, Azerbaijani, Kazakh, Kyrgyz, Tajik, Uzbek: Fast does not stream them, GigaAM reads the pieces
+        (the founder, 2026-12-29); Scribe and GPT Transcribe stand behind it."""
+        import speech_langs
+        for lang in speech_langs.PIECES_BEST:
+            for cfg in ({"language": lang}, {"language": lang, "live_stt": False}):
+                rows = {r["value"]: r["note"] for r in ec.dictation_speech_rows(cfg, source="cloud")}
+                for value in ec.DICTATION_CLOUD_PROFILES:
+                    self.assertEqual(rows[value],
+                                     "GigaAM Multilingual v2 \u00b7 ElevenLabs Scribe \u00b7 OpenAI GPT Transcribe", lang)
+        rows = {r["value"]: r["note"] for r in ec.dictation_speech_rows({"language": "ru"}, source="cloud")}
+        self.assertNotIn("GigaAM", rows[ec.DICTATION_CLOUD])
 
     def test_files_and_live_assistant_do_not_claim_it(self):
         for row in ec.file_rows({}, pro=True, signed_in=True) + ec.live_speech_rows({}, pro=True, signed_in=True):
